@@ -1,0 +1,177 @@
+"""Catálogo Tabler local e seletor de ícones; sem rede ou SVG em execução."""
+import json
+import math
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk
+from PIL import Image, ImageTk
+from material_ui import Frame, Popup, IconButton, texto, fundo, TEXT, MUTED, INSET, EDGE, HOVER
+
+PASTA=Path(__file__).resolve().parent/'recursos'/'tabler'
+
+
+@lru_cache(maxsize=1)
+def catalogo():
+    return json.loads((PASTA/'catalogo.json').read_text(encoding='utf-8'))
+
+
+def normalizar(texto):
+    return ''.join(c for c in unicodedata.normalize('NFD',texto.casefold()) if unicodedata.category(c)!='Mn')
+
+
+def buscar(texto_busca='',categoria='Todos'):
+    termos=normalizar(texto_busca).split()
+    return [i for i in catalogo() if (categoria=='Todos' or i['categoria']==categoria)
+        and all(t in normalizar(i['nome']+' '+i['id']+' '+i['categoria']) for t in termos)]
+
+
+def validar_icone(identificador):
+    if not isinstance(identificador,str) or (identificador and not any(i['id']==identificador for i in catalogo())):
+        raise ValueError('Escolha um ícone da biblioteca disponível.')
+    return identificador
+
+
+def nome_icone(identificador):
+    return next((i['nome'] for i in catalogo() if i['id']==identificador),'Compra e encomenda')
+
+
+@lru_cache(maxsize=384)
+def bitmap(identificador,tamanho,cor=TEXT):
+    with Image.open(PASTA/'png'/f'{identificador}.png') as original:
+        alpha=original.convert('RGBA').resize((tamanho,tamanho),Image.Resampling.LANCZOS).getchannel('A')
+        imagem=Image.new('RGBA',(tamanho,tamanho),cor)
+        imagem.putalpha(alpha)
+        return imagem
+
+
+def foto(widget,identificador='',tamanho=44,cor=TEXT):
+    validar_icone(identificador)
+    identificador=identificador or 'package'
+    root=widget._root()
+    if not hasattr(root,'_icones_compra'): root._icones_compra={}
+    chave=(identificador,tamanho,cor)
+    if chave not in root._icones_compra:
+        root._icones_compra[chave]=ImageTk.PhotoImage(bitmap(identificador,tamanho,cor),master=root)
+    return root._icones_compra[chave]
+
+
+def ilustracao(parent,identificador='',tamanho=44):
+    label=texto(parent)
+    label.foto=foto(label,identificador,tamanho)
+    label.configure(image=label.foto)
+    label.pack(anchor='center',pady=(0,8))
+    return label
+
+
+class ItemIcone(tk.Canvas):
+    def __init__(self,parent,icone,selecionado,command):
+        super().__init__(parent,width=1,height=92,bg=fundo(parent),highlightthickness=0,bd=0,takefocus=True,cursor='hand2')
+        self.icone=icone;self.command=command;self.selecionado=selecionado;self.hover=False
+        self.imagem=foto(self,icone['id'],36)
+        self.bind('<Configure>',self.desenhar)
+        self.bind('<FocusIn>',self.desenhar);self.bind('<FocusOut>',self.desenhar)
+        self.bind('<Enter>',lambda e:self.realcar(True));self.bind('<Leave>',lambda e:self.realcar(False))
+        self.bind('<Button-1>',self.ativar);self.bind('<Return>',self.ativar);self.bind('<space>',self.ativar)
+
+    def realcar(self,valor):
+        self.hover=valor;self.desenhar()
+
+    def desenhar(self,event=None):
+        self.delete('all')
+        w,h=self.winfo_width(),self.winfo_height();r=14
+        if w<2:return
+        self.create_polygon(4+r,4,w-4-r,4,w-4,4,w-4,4+r,w-4,h-4-r,w-4,h-4,
+            w-4-r,h-4,4+r,h-4,4,h-4,4,h-4-r,4,4+r,4,4,
+            smooth=True,splinesteps=20,fill=HOVER if self.hover or self.selecionado else INSET,
+            outline=TEXT if self.focus_get()==self or self.selecionado else EDGE)
+        self.create_image(w/2,29,image=self.imagem)
+        self.create_text(w/2,68,text=self.icone['nome'],width=max(1,w-12),justify='center',fill=TEXT,font=('Segoe UI',9))
+
+    def ativar(self,event=None):
+        self.command(self.icone['id'])
+        return 'break'
+
+
+class SeletorIcones(Popup):
+    POR_PAGINA=20
+
+    def __init__(self,parent,selecionado,ao_escolher):
+        self.grab_anterior=parent.grab_current()
+        self.ao_escolher=ao_escolher;self.selecionado=selecionado;self.indice=0
+        super().__init__(parent,'Escolher ícone')
+        filtros=Frame(self.body);filtros.pack(fill='x',pady=(0,12))
+        filtros.columnconfigure(0,weight=2);filtros.columnconfigure(1,weight=1)
+        self.busca=tk.StringVar(self)
+        self.categoria=tk.StringVar(self,value='Todos')
+        texto(filtros,'Buscar ícone',muted=True).grid(row=0,column=0,pady=(0,6))
+        texto(filtros,'Categoria',muted=True).grid(row=0,column=1,pady=(0,6))
+        self.entrada=ttk.Entry(filtros,textvariable=self.busca,justify='center',style='Pill.TEntry')
+        self.entrada.grid(row=1,column=0,sticky='ew',padx=(0,12))
+        categorias=['Todos']+sorted({i['categoria'] for i in catalogo()})
+        ttk.Combobox(filtros,textvariable=self.categoria,values=categorias,state='readonly',justify='center',style='Pill.TCombobox',width=21).grid(row=1,column=1,sticky='ew')
+        self.grade=Frame(self.body);self.grade.pack(fill='x')
+        for coluna in range(5): self.grade.columnconfigure(coluna,weight=1,uniform='icones')
+        self.resumo=texto(self.body,muted=True);self.resumo.pack(anchor='center',pady=(10,0))
+        navegacao=Frame(self.footer);navegacao.pack(anchor='center')
+        IconButton(navegacao,'Página anterior',lambda:self.pagina(-1),'back').pack(side='left',padx=4)
+        self.contador=texto(navegacao,anchor='center',width=12);self.contador.pack(side='left')
+        IconButton(navegacao,'Próxima página',lambda:self.pagina(1),'next').pack(side='left',padx=4)
+        IconButton(self.cabecalho,'Fechar',self.cancelar,'close').grid(row=0,column=2)
+        self.busca.trace_add('write',self.filtrar)
+        self.categoria.trace_add('write',self.filtrar)
+        self.filtrar()
+
+    def filtrar(self,*args):
+        self.indice=0
+        self.resultados=buscar(self.busca.get(),self.categoria.get())
+        self.mostrar()
+
+    def pagina(self,delta):
+        paginas=max(1,math.ceil(len(self.resultados)/self.POR_PAGINA))
+        novo=max(0,min(paginas-1,self.indice+delta))
+        if novo!=self.indice:self.indice=novo;self.mostrar()
+
+    def mostrar(self):
+        for widget in self.grade.winfo_children():widget.destroy()
+        trecho=self.resultados[self.indice*self.POR_PAGINA:(self.indice+1)*self.POR_PAGINA]
+        for n,icone in enumerate(trecho):
+            ItemIcone(self.grade,icone,icone['id']==self.selecionado,self.escolher).grid(row=n//5,column=n%5,sticky='ew',padx=3,pady=3)
+        if not trecho:texto(self.grade,'Nenhum ícone encontrado.').grid(row=0,column=0,columnspan=5,pady=20)
+        self.resumo.configure(text=f'{len(self.resultados)} ícones · Tabler Icons · MIT · disponível sem internet')
+        self.contador.configure(text=f'{self.indice+1} / {max(1,math.ceil(len(self.resultados)/self.POR_PAGINA))}')
+        self.canvas.yview_moveto(0)
+
+    def escolher(self,identificador):
+        self.ao_escolher(identificador)
+        self.fechar()
+
+    def fechar(self):
+        super().fechar()
+        if self.grab_anterior and self.grab_anterior.winfo_exists():self.grab_anterior.grab_set()
+
+
+class CampoIcone(Frame):
+    def __init__(self,parent,valor=''):
+        super().__init__(parent)
+        self.valor=validar_icone(valor);self.dialogo=None
+        self.preview=texto(self);self.preview.pack(side='left',padx=(0,12))
+        self.nome=texto(self,wraplength=180);self.nome.pack(side='left',padx=(0,10))
+        IconButton(self,'Escolher ícone',self.abrir,'edit').pack(side='left',padx=3)
+        IconButton(self,'Usar ícone padrão',lambda:self.set(''),'undo').pack(side='left',padx=3)
+        self.atualizar()
+
+    def get(self):return self.valor
+
+    def set(self,valor):
+        self.valor=validar_icone(valor);self.atualizar()
+
+    def atualizar(self):
+        self.preview.foto=foto(self.preview,self.valor,36)
+        self.preview.configure(image=self.preview.foto)
+        self.nome.configure(text=nome_icone(self.valor))
+
+    def abrir(self):
+        if self.dialogo and self.dialogo.winfo_exists():self.dialogo.lift();return
+        self.dialogo=SeletorIcones(self.winfo_toplevel(),self.valor,self.set)

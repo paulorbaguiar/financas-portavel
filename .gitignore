@@ -1,0 +1,12 @@
+dados/
+*.sqlite*
+*.db
+*.db-*
+backup*/
+__pycache__/
+.venv/
+runtime-tcl/
+dist/
+build/
+.DS_Store
+.env
