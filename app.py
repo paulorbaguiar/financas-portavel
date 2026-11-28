@@ -98,6 +98,72 @@ class TransicaoPagina(tk.Frame):
         quadro()
 
 
+class Neblina:
+    """Camada da cor do fundo sobre as páginas, com opacidade real de janela.
+
+    Widgets Tk não têm transparência; uma janela sem bordas tem. Ela cobre só a
+    área das páginas, então a navegação e a página publicada não são alteradas
+    durante o movimento: nenhum <Configure>, nenhuma reorganização.
+    """
+    def __init__(self,area):
+        self.area=area
+        self.opacidade=0.0
+        self.janela=None
+
+    def criar(self):
+        if self.janela is not None and self.janela.winfo_exists():
+            return self.janela
+        janela=self.janela=tk.Toplevel(self.area,bg=BG,takefocus=False)
+        janela.withdraw()
+        janela.overrideredirect(True)
+        janela.transient(self.area.winfo_toplevel())
+        try:
+            janela.attributes('-alpha',0.0)
+        except tk.TclError:
+            pass
+        return janela
+
+    def posicionar(self):
+        janela=self.criar()
+        a=self.area
+        janela.geometry(f'{max(1,a.winfo_width())}x{max(1,a.winfo_height())}+{a.winfo_rootx()}+{a.winfo_rooty()}')
+
+    def definir(self,valor):
+        self.opacidade=valor
+        if valor<=0:
+            if self.janela is not None and self.janela.winfo_exists():
+                self.janela.withdraw()
+            return
+        janela=self.criar()
+        try:
+            janela.attributes('-alpha',valor)
+        except tk.TclError:
+            pass
+        if janela.state()=='withdrawn':
+            self.posicionar()
+            janela.deiconify()
+            # Sem foco: o teclado continua na janela principal.
+            janela.lift(self.area.winfo_toplevel())
+
+    def animar(self,destino,duracao,depois,app):
+        """Usa transicao_job do app, para uma navegação nova interromper o fade."""
+        origem=self.opacidade
+        inicio=time.perf_counter()
+        def quadro():
+            app.transicao_job=None
+            if not self.area.winfo_exists():
+                return
+            t=min(1,(time.perf_counter()-inicio)/duracao)
+            # Saída rápida e entrada que desacelera longamente.
+            curva=t*t*(3-2*t) if destino>origem else 1-(1-t)**3
+            self.definir(origem+(destino-origem)*curva)
+            if t<1:
+                app.transicao_job=app.janela.after(12,quadro)
+            elif depois:
+                depois()
+        quadro()
+
+
 class Aplicativo:
     def __init__(self, janela, banco):
         self.janela,self.banco=janela,banco
@@ -133,7 +199,7 @@ class Aplicativo:
         self.criar_navegacao()
         self.area_paginas=tk.Frame(janela,bg=BG)
         self.area_paginas.pack(fill='both',expand=True)
-        self.veu=tk.Frame(self.area_paginas,bg=BG,takefocus=False)
+        self.neblina=Neblina(self.area_paginas)
         self.cortina=TransicaoPagina(self.area_paginas)
         self.pagina=None
         vincular_rolagem(janela,self.rolar)
@@ -200,29 +266,6 @@ class Aplicativo:
         if self.transicao_job:
             self.janela.after_cancel(self.transicao_job)
             self.transicao_job=None
-        if event is None and hasattr(self,'veu'):
-            self.veu.place_forget()
-
-    def revelar_pagina(self,duracao=0.26):
-        """Um véu da cor do fundo recua de cima para baixo.
-
-        Só o véu muda de geometria: a página já publicada não recebe nenhum
-        <Configure>, então nada é recalculado durante o movimento.
-        """
-        veu=self.veu
-        veu.place(x=0,y=0,relwidth=1,relheight=1)
-        veu.lift()
-        inicio=time.perf_counter()
-        def quadro():
-            self.transicao_job=None
-            if not veu.winfo_exists(): return
-            t=min(1,(time.perf_counter()-inicio)/duracao)
-            if t>=1:
-                veu.place_forget()
-                return
-            veu.place_configure(rely=1-(1-t)**4)
-            self.transicao_job=self.janela.after(15,quadro)
-        self.transicao_job=self.janela.after(15,quadro)
 
     def limpar_tela(self,rota):
         if rota!=self.origem_agenda:
@@ -278,10 +321,20 @@ class Aplicativo:
         pagina.atualizar_regiao()
         pagina.canvas.yview_moveto(self.posicoes.get(pagina.rota,0))
         self.janela.update_idletasks()
+        if self.cortina.winfo_manager() and self.neblina.opacidade<1:
+            # Primeiro a tela atual se dissolve no fundo; a troca acontece encoberta.
+            self.neblina.animar(1,0.12,self.trocar_tela,self)
+            return
+        self.trocar_tela()
+
+    def trocar_tela(self):
+        self.transicao_job=None
+        pagina=self.pagina
+        if pagina is not self.pagina or not pagina.winfo_exists():
+            return
         anterior=self.tela_visivel
         if self.cortina.winfo_manager():
             pagina.lower(self.cortina)
-            self.revelar_pagina()
             self.cortina.revelar()
         else:
             pagina.lift()
@@ -295,6 +348,10 @@ class Aplicativo:
         while len(self.cache_telas)>5:
             _,antiga=self.cache_telas.popitem(last=False)
             antiga.destroy()
+        if self.neblina.opacidade>0:
+            # Deixa o Tk pintar a nova página antes de começar a revelá-la.
+            self.janela.update_idletasks()
+            self.neblina.animar(0,0.30,None,self)
 
     def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None):
         topo=Frame(self.page);topo.pack(fill='x')
