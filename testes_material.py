@@ -53,9 +53,9 @@ class MaterialTests(unittest.TestCase):
         i=self.banco.salvar(dict(descricao='Produto azul',data_compra='01/01/2026',
             valor_base='120',valor_total='120',quantidade='3',primeiro_vencimento='10/01/2026',accent='Azul'))
         self.app.home();self.root.update()
-        card=self.app.galeria.cards[i]
-        self.assertEqual(card.titulo.itemcget(card.titulo_item,'text'),'PRODUTO AZUL')
-        self.assertEqual(card.titulo.itemcget(card.titulo_item,'fill'),TEXT)
+        card=self.app.lista.itens[i]
+        self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('text'),'Produto azul')
+        self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('fg'),TEXT)
         self.app.formulario_compra(i);self.root.update()
         self.app.campos['descricao'].delete(0,'end')
         self.app.campos['descricao'].insert(0,'Produto editado')

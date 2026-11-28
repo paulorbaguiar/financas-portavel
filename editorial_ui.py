@@ -1,0 +1,210 @@
+"""Resumo editorial e linhas de consulta compartilhados entre as três seções."""
+import time
+import tkinter as tk
+from acentos import CORES, tinta
+from icones_compras import foto
+from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto
+
+ROW_HOVER = '#2d2c29'
+
+
+def misturar(cor, destino, proporcao):
+    canais = (round(int(cor[i:i+2], 16)*(1-proporcao) + int(destino[i:i+2], 16)*proporcao)
+              for i in (1, 3, 5))
+    return '#' + ''.join(f'{v:02x}' for v in canais)
+
+
+def centavos(valor):
+    """Lê o texto de moeda() de volta; outros textos não são animados."""
+    corpo = valor[3:] if valor.startswith('R$ ') else ''
+    negativo = corpo.startswith('-')
+    inteiro, _, fracao = corpo.lstrip('-').partition(',')
+    inteiro = inteiro.replace('.', '')
+    if not (inteiro.isdigit() and len(fracao) == 2 and fracao.isdigit()):
+        return None
+    total = int(inteiro)*100 + int(fracao)
+    return -total if negativo else total
+
+
+def contar_valor(box, rotulo, valor, duracao=0.55):
+    """O número desliza do último valor exibido com o mesmo rótulo até o atual."""
+    root = box._root()
+    destino = centavos(valor)
+    memoria = root.__dict__.setdefault('_valores_destaque', {})
+    origem = memoria.get(rotulo, 0)
+    memoria[rotulo] = destino
+    if destino is None or origem is None or origem == destino or getattr(root, 'movimento_reduzido', False):
+        return
+    from modelo import moeda
+    formatar = lambda c: moeda(c) if c >= 0 else 'R$ -' + moeda(-c)[3:]
+    box.valor_exibido = formatar(origem)
+    inicio = [None]
+
+    def quadro():
+        box.job_valor = None
+        if not box.winfo_exists():
+            return
+        agora = time.perf_counter()
+        if inicio[0] is None:
+            inicio[0] = agora
+        t = min(1, (agora-inicio[0])/duracao)
+        atual = round(origem + (destino-origem)*(1-(1-t)**4))
+        box.valor_exibido = formatar(atual) if t < 1 else valor
+        box.itemconfigure('valor', text=box.valor_exibido)
+        if t < 1:
+            box.job_valor = box.after(16, quadro)
+
+    def iniciar(event=None):
+        # Começa quando o cartão aparece; páginas preparadas por baixo esperam.
+        box.unbind('<Map>')
+        box.job_valor = box.after(40, quadro)
+
+    def parar(event=None):
+        job = getattr(box, 'job_valor', None)
+        if job:
+            box.after_cancel(job)
+    box.bind('<Map>', iniciar)
+    box.bind('<Destroy>', parar, add='+')
+
+
+def detalhes_em_lista(parent, pares):
+    for rotulo, valor in pares:
+        linha = Frame(parent, padding=(0,9))
+        linha.pack(fill='x')
+        texto(linha, rotulo, size=12).pack(side='left')
+        texto(linha, valor, size=12).pack(side='right')
+        tk.Frame(parent, height=1, bg=EDGE).pack(fill='x')
+
+
+def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
+    if tinta(cor) != '#ffffff':
+        cor = misturar(cor, BG, .70)
+    ink = TEXT
+    box = tk.Canvas(parent, bg=BG, height=146 if contexto or progresso is not None else 100, bd=0, highlightthickness=0)
+    box.pack(fill='x', pady=(2, 16))
+    box.valor_final = valor
+    box.valor_exibido = valor
+    contar_valor(box, rotulo, valor)
+
+    def desenhar(event):
+        w, h = event.width, event.height
+        box.delete('all')
+        r=14
+        box.create_polygon(r,0,w-r,0,w,0,w,r,w,h-r,w,h,w-r,h,r,h,0,h,0,h-r,0,r,0,0,
+                           smooth=True,splinesteps=20,fill=cor,outline='')
+        mistura = '#' + ''.join(f'{round(int(cor[i:i+2], 16)*.82 + int(ink[i:i+2], 16)*.18):02x}' for i in (1, 3, 5))
+        for raio in range(45, min(w//3, 330), 14):
+            box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91, extent=88, style='arc', outline=mistura)
+        box.create_text(24, 21, text=rotulo, fill=ink, anchor='w', font=('Helvetica', 13))
+        box.create_text(22, 64, text=box.valor_exibido, fill=ink, anchor='w', font=('Georgia', 36), tags='valor')
+        if contexto:
+            box.create_text(24, 108, text=contexto, fill=ink, anchor='w', font=('Helvetica', 12))
+        if progresso is not None:
+            box.create_line(24, 128, 224, 128, fill=mistura, width=4)
+            if progresso:
+                box.create_line(24, 128, 24+200*min(1, progresso), 128, fill=ink, width=4)
+    box.bind('<Configure>', desenhar)
+
+
+class Lista(Frame):
+    def __init__(self, parent, compras=False):
+        super().__init__(parent)
+        self.itens = {}
+        self.compras = compras
+        self.pack(fill='x')
+
+    def colunas_compra(self, linha):
+        for coluna, largura in enumerate((100, 42, 0, 114, 114, 114, 86, 44)):
+            linha.columnconfigure(coluna, minsize=largura, weight=int(coluna==2))
+
+    def cabecalho_compras(self):
+        cabecalho=tk.Frame(self,bg=BG,padx=8)
+        cabecalho.pack(fill='x',pady=(8,4))
+        self.colunas_compra(cabecalho)
+        for coluna, titulo in ((0,'Vencimento'),(2,'Compra'),(3,'Parcela'),(4,'Total'),(5,'Saldo')):
+            lado='w' if coluna<3 else 'e'
+            tk.Label(cabecalho,text=titulo,bg=BG,fg=MUTED,anchor=lado).grid(row=0,column=coluna,sticky=lado,padx=4)
+
+    def linha(self, chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar=None, *, total_compra='', saldo=''):
+        if self.compras and not self.itens:
+            self.cabecalho_compras()
+        linha = tk.Frame(self, bg=BG, pady=8, padx=8)
+        if self.compras:
+            self.colunas_compra(linha)
+        linha.pack(fill='x')
+        self.itens[chave] = linha
+        linha.columnconfigure(2, weight=1)
+        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=BG, fg=MUTED)
+        dia.grid(row=0, column=0, rowspan=2,sticky='w',padx=4)
+        cor = CORES.get(accent, CORES['Branco'])
+        traco = misturar(cor, TEXT, .50) if tinta(cor)=='#ffffff' else cor
+        marca = tk.Label(linha, image=foto(linha, icone, 26, traco), bg=BG, bd=0, highlightthickness=0)
+        marca.grid(row=0, column=1, rowspan=2, padx=(0, 14))
+        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=BG, fg=TEXT, font=('Helvetica', 14, 'bold'))
+        titulo.grid(row=0, column=2, sticky='ew')
+        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=BG, fg=MUTED)
+        nota.grid(row=1, column=2, sticky='w')
+        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=('Helvetica', 14, 'bold'))
+        total.grid(row=0, column=3, rowspan=2, sticky='e', padx=4)
+        clicaveis=[linha, dia, marca, titulo, nota, total]
+        if self.compras:
+            for coluna, quantia in ((4,total_compra),(5,saldo)):
+                detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=BG,anchor='e')
+                detalhe.grid(row=0,column=coluna,rowspan=2,sticky='e',padx=4)
+                clicaveis.append(detalhe)
+        if pagar:
+            Button(linha, 'Pagar', pagar, icon='check',width=80).grid(row=0, column=6, rowspan=2)
+        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=BG, hover_color=EDGE)
+        linha.abrir.grid(row=0, column=7 if self.compras else 4, rowspan=2)
+        for widget in clicaveis:
+            widget.configure(cursor='hand2')
+            widget.bind('<Button-1>', lambda event: abrir())
+        realce_de_linha(linha, clicaveis)
+        tk.Frame(self, bg=EDGE, height=1).pack(fill='x')
+
+
+def realce_de_linha(linha, fundos):
+    """A linha inteira acende ao passar o mouse, com um fade curto de cor."""
+    movimento = Animacao(linha)
+    linha.cor_fundo = BG
+    linha.realcada = False
+    botoes = [w for w in linha.winfo_children() if isinstance(w, Button)]
+
+    def pintar(cor):
+        linha.cor_fundo = cor
+        for widget in fundos:
+            widget.configure(bg=cor)
+        for botao in botoes:
+            botao.configure(bg=cor)
+            if botao.custom_fill is not None and hasattr(botao, 'surface_item') and not botao.hover:
+                # O botão de abrir é transparente: acompanha a linha.
+                botao.custom_fill = botao.cor_atual = cor
+                botao.itemconfigure(botao.surface_item, fill=cor, outline=cor)
+
+    def animar(ativo):
+        if ativo == linha.realcada:
+            return
+        linha.realcada = ativo
+        origem = [int(linha.cor_fundo[i:i+2], 16) for i in (1, 3, 5)]
+        alvo = ROW_HOVER if ativo else BG
+        destino = [int(alvo[i:i+2], 16) for i in (1, 3, 5)]
+        movimento.iniciar(lambda t: pintar('#'+''.join(
+            f'{round(a+(b-a)*t):02x}' for a, b in zip(origem, destino))), 0.14 if ativo else 0.22)
+
+    def entrou(event=None):
+        animar(True)
+
+    def saiu(event=None):
+        # Passar para um filho também gera <Leave>; confirma onde o ponteiro está.
+        def conferir():
+            if not linha.winfo_exists():
+                return
+            x, y = linha.winfo_pointerxy()
+            alvo = linha.winfo_containing(x, y)
+            dentro = alvo is not None and (alvo is linha or str(alvo).startswith(str(linha)+'.'))
+            animar(dentro)
+        linha.after(12, conferir)
+
+    for widget in (linha, *linha.winfo_children()):
+        widget.bind('<Enter>', entrou, add='+')
+        widget.bind('<Leave>', saiu, add='+')

@@ -3,7 +3,7 @@ import unittest
 from app import Aplicativo, tk
 from modelo import Banco
 from acentos import PASTEIS, CORES, tons, tinta
-from cartas_ui import CartaCompra
+from icones_compras import foto
 
 
 class CartasTests(unittest.TestCase):
@@ -24,30 +24,19 @@ class CartasTests(unittest.TestCase):
         self.app.home()
         for largura in (940,1200,1500):
             self.root.geometry(f'{largura}x860');self.root.update()
-            for card in self.app.galeria.cards.values():
-                self.assertEqual((card.winfo_width(),card.winfo_height()),(CartaCompra.LARGURA,CartaCompra.ALTURA))
-                self.assertEqual(card.fonte.actual('family'),'Impact')
-                self.assertEqual(card.fonte.actual('size'),22)
-                self.assertEqual(card.titulo.winfo_width(),288)
-                self.assertGreaterEqual(card.padding,24)
-                self.assertLessEqual(card.acoes.winfo_rootx()+card.acoes.winfo_width(),card.winfo_rootx()+card.winfo_width())
-                self.assertGreaterEqual(card.winfo_rooty()+card.winfo_height()-(card.acoes.winfo_rooty()+card.acoes.winfo_height()),30)
-            longo=max(self.app.galeria.cards.values(),key=lambda c:len(c.titulo.text))
-            self.assertGreater(longo.titulo.excesso,0)
-            self.assertIsNotNone(longo.titulo.job)
+            for linha in self.app.lista.itens.values():
+                self.assertGreater(linha.winfo_width(),largura-100)
+                self.assertLessEqual(linha.abrir.winfo_rootx()+linha.abrir.winfo_width(),linha.winfo_rootx()+linha.winfo_width())
 
-    def test_proxima_parcela_usa_valor_real_depois_de_pagamento(self):
+    def test_saldo_e_vencimento_depois_de_pagamento(self):
         parcelas=self.banco.parcelas(self.id)
-        self.app.home();self.root.update()
-        self.assertEqual(self.app.galeria.cards[self.id].valor_parcela,parcelas[0]['valor'])
         self.banco.pagar(parcelas[0]['id'],'10/02/2026','33,34')
         self.app.home();self.root.update()
-        self.assertEqual(self.app.galeria.cards[self.id].valor_parcela,parcelas[1]['valor'])
-        card=self.app.galeria.cards[self.id]
-        self.assertIn('33,33',card.conteudo.itemcget('parcela','text'))
-        self.assertAlmostEqual(card.fracao,1/3)
-        self.assertIn('66,66',card.conteudo.itemcget('saldo','text'))
-        self.assertEqual(card.conteudo.itemcget('estado','text'),'1 de 3 parcelas quitadas')
+        linha=self.app.lista.itens[self.id]
+        self.assertIn('R$ 66,66',linha.grid_slaves(row=0,column=5)[0].cget('text'))
+        self.assertEqual('R$ 33,33',linha.grid_slaves(row=0,column=3)[0].cget('text'))
+        self.assertEqual('R$ 100,00',linha.grid_slaves(row=0,column=4)[0].cget('text'))
+        self.assertEqual('10/03/2026',linha.grid_slaves(row=0,column=0)[0].cget('text'))
 
     def test_cor_editada_so_grava_ao_salvar_e_aparece_no_card(self):
         antes=list(self.banco.conexao.iterdump())
@@ -59,7 +48,10 @@ class CartasTests(unittest.TestCase):
         self.app.campos['accent'].set('Lilás')
         self.app.salvar();self.app.home();self.root.update()
         self.assertEqual(self.banco.listar()[0]['accent'],'Lilás')
-        self.assertEqual(self.app.galeria.cards[self.id].base,CORES['Lilás'])
+        linha=self.app.lista.itens[self.id]
+        marca=linha.grid_slaves(row=0,column=1)[0]
+        self.assertEqual(str(marca.cget('image')),str(foto(linha,'shirt',26,CORES['Lilás'])))
+        self.assertEqual(marca.cget('bg'),linha.cget('bg'))
 
     def test_quinze_pasteis_e_contraste_de_texto_e_botoes(self):
         def lum(cor):

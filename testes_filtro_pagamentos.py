@@ -32,25 +32,26 @@ class FiltroPagamentosTests(unittest.TestCase):
         self.app.fechar()
         self.tmp.cleanup()
 
-    def test_oculta_por_padrao_mostra_cinza_sem_mudar_dados_ou_totais(self):
+    def test_oculta_por_padrao_mantem_cor_sem_mudar_dados_ou_totais(self):
         self.app.home();self.root.update()
-        self.assertEqual(set(self.app.galeria.cards),{self.pendente})
+        self.assertEqual(set(self.app.lista.itens),{self.pendente})
         olho=next(w for w in descendentes(self.app.page) if isinstance(w,IconButton) and w.icon=='eye-closed')
         antes=list(self.banco.conexao.iterdump())
         totais=self.app.geral.copy()
         olho.invoke();self.root.update()
-        self.assertEqual(set(self.app.galeria.cards),{self.pendente,self.quitada})
-        card=self.app.galeria.cards[self.quitada]
-        self.assertTrue(card.quitada)
-        for cor in (card.base,card.detalhe):self.assertEqual(cor[1:3],cor[3:5]);self.assertEqual(cor[3:5],cor[5:7])
-        self.assertFalse(hasattr(card,'pagar'))
+        self.assertEqual(set(self.app.lista.itens),{self.pendente,self.quitada})
+        card=self.app.lista.itens[self.quitada]
+        self.assertEqual(card.grid_slaves(row=1,column=2)[0].cget('text'),'Concluída')
+        from acentos import CORES
+        self.assertEqual(self.banco.listar()[0]['accent'],'Rosa')
+        self.assertFalse(card.grid_slaves(row=0,column=6))
         self.assertTrue(any(isinstance(w,IconButton) and w.icon=='eye' for w in descendentes(self.app.page)))
         self.assertEqual(self.app.geral,totais)
         self.assertEqual(list(self.banco.conexao.iterdump()),antes)
         self.app.inicio();self.app.home();self.root.update()
-        self.assertIn(self.quitada,self.app.galeria.cards)
+        self.assertIn(self.quitada,self.app.lista.itens)
         self.app.alternar_quitadas();self.root.update()
-        self.assertNotIn(self.quitada,self.app.galeria.cards)
+        self.assertNotIn(self.quitada,self.app.lista.itens)
 
     def test_preferencia_reaberta_e_desfazer_retorna_compra_com_sua_cor(self):
         self.app.alternar_quitadas();self.root.update()
@@ -61,10 +62,10 @@ class FiltroPagamentosTests(unittest.TestCase):
         self.app.alternar_quitadas()
         self.banco.desfazer(self.banco.parcelas(self.quitada)[0]['id'])
         self.app.home();self.root.update()
-        self.assertIn(self.quitada,self.app.galeria.cards)
-        card=self.app.galeria.cards[self.quitada]
-        self.assertFalse(card.quitada)
-        self.assertNotEqual(card.base[1:3],card.base[3:5])
+        self.assertIn(self.quitada,self.app.lista.itens)
+        card=self.app.lista.itens[self.quitada]
+        self.assertTrue(card.grid_slaves(row=0,column=6))
+        self.assertEqual(self.banco.listar()[0]['accent'],'Rosa')
 
     def test_pagar_parcela_futura_da_tabela_nao_quita_as_anteriores(self):
         parcelas=self.banco.parcelas(self.pendente)
@@ -82,7 +83,7 @@ class FiltroPagamentosTests(unittest.TestCase):
     def test_todas_quitadas_exibe_estado_vazio_e_botao_revela_historico(self):
         for p in self.banco.parcelas(self.pendente):self.banco.pagar(p['id'],'01/02/2026','40')
         self.app.home();self.root.update()
-        self.assertFalse(self.app.galeria.cards)
+        self.assertFalse(self.app.lista.itens)
         self.assertTrue(any(w.winfo_class()=='TLabel' and w.cget('text')=='Suas compras estão quitadas' for w in descendentes(self.app.page)))
         self.app.alternar_quitadas();self.root.update()
-        self.assertEqual(len(self.app.galeria.cards),2)
+        self.assertEqual(len(self.app.lista.itens),2)

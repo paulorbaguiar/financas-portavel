@@ -53,7 +53,7 @@ class VisualTests(unittest.TestCase):
    self.assertEqual(app.mes,date(2027,1,1))
    app.trocar_mes(-1); self.assertEqual(app.mes,date(2026,12,1))
    root.geometry('940x680'); root.update()
-   self.assertGreater(app.page.winfo_height(),app.canvas.winfo_height())
+   self.assertLessEqual(app.page.winfo_height(),app.canvas.winfo_height())
   finally: root.destroy()
 
 if __name__=='__main__': unittest.main()

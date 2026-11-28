@@ -30,7 +30,7 @@ class NeumorfismoTests(unittest.TestCase):
         self.app.home()
         self.root.update()
         self.assertFalse(any(w.winfo_class() in ('TEntry','TCombobox','Treeview') for w in descendentes(self.app.page)))
-        self.assertEqual(len(self.app.galeria.cards),1)
+        self.assertEqual(len(self.app.lista.itens),1)
         self.app.compra(self.i)
         self.assertFalse(any(w.winfo_class() in ('TEntry','TCombobox') for w in descendentes(self.app.page)))
         self.app.formulario_compra(self.i)
@@ -57,12 +57,11 @@ class NeumorfismoTests(unittest.TestCase):
         for indice in range(3):
             self.b.salvar(dict(descricao='Compra '+str(indice),data_compra='01/01/2026',valor_base='10',valor_total='10',quantidade='1',primeiro_vencimento='10/01/2026'))
         self.app.home()
-        self.root.geometry('940x680');self.root.update()
-        self.assertEqual(self.app.galeria.colunas,1)
-        self.root.geometry('1200x860');self.root.update()
-        self.assertEqual(self.app.galeria.colunas,2)
-        for card in self.app.galeria.cards.values():
-            self.assertGreaterEqual(card.body.winfo_width(),280)
+        for largura in (940,1200):
+            self.root.geometry(f'{largura}x680');self.root.update()
+            for linha in self.app.lista.itens.values():
+                self.assertGreaterEqual(linha.winfo_width(),largura-100)
+                self.assertTrue(linha.abrir.winfo_viewable())
         comandos=[w for w in descendentes(self.app.page) if isinstance(w,Button) and 'Nova compra' in w.text]
         self.assertEqual(len(comandos),1)
         comandos[0].invoke()
@@ -122,7 +121,7 @@ class NeumorfismoTests(unittest.TestCase):
             return sum(v*p for v,p in zip(rgb,(0.2126,0.7152,0.0722)))
         for fg in (TEXT,MUTED):
             for bg in (BG,INSET,SURFACE,HOVER):
-                self.assertGreaterEqual((luminancia(bg)+0.05)/(luminancia(fg)+0.05),4.5)
-        self.assertGreaterEqual((luminancia(SELECTED)+0.05)/(luminancia(TEXT)+0.05),4.5)
+                self.assertGreaterEqual((luminancia(fg)+0.05)/(luminancia(bg)+0.05),4.5)
+        self.assertGreaterEqual((luminancia(TEXT)+0.05)/(luminancia(SELECTED)+0.05),4.5)
 
 if __name__=='__main__':unittest.main()

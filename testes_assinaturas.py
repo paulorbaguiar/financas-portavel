@@ -74,7 +74,7 @@ class AssinaturasTests(unittest.TestCase):
                         tela.campos[chave].delete(0,'end')
                         tela.campos[chave].insert(0,valor)
             tela.salvar()
-            self.assertEqual(len(tela.galeria.cards),1)
+            self.assertEqual(len(tela.lista.itens),1)
             i = self.s.listar()[0]['id']
             tela.editar(i)
             tela.tipo.set('Anual')

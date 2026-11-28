@@ -45,12 +45,11 @@ class TransicoesTests(unittest.TestCase):
         self.assertIsNone(self.app.transicao_job)
         self.assertFalse(self.erros)
 
-    def test_cortina_cobre_montagem_e_retorno_em_cache_usa_so_um_traco(self):
+    def test_troca_e_retorno_usam_so_um_traco(self):
         self.app.home()
         cortina=self.app.cortina
         self.assertTrue(cortina.winfo_ismapped())
-        self.assertEqual(cortina.winfo_height(),self.app.area_paginas.winfo_height())
-        self.assertEqual(cortina.legenda.cget('text'),'Compras')
+        self.assertEqual(cortina.winfo_height(),3)
         self.estabilizar()
         self.app.inicio()
         self.assertEqual(cortina.winfo_height(),3)
@@ -94,6 +93,30 @@ class TransicoesTests(unittest.TestCase):
         self.assertEqual(canvas.canvasy(0),posicao)
         self.assertIsNone(self.app.pagina.rolagem.job)
 
+    def test_trackpad_move_pagina_e_dialogo_em_pixels(self):
+        if not self.root.tk.call('info','commands','::tk::PreciseScrollDeltas'):
+            self.skipTest('TouchpadScroll está disponível no Tk 9')
+        self.app.home()
+        self.estabilizar()
+        canvas=self.app.canvas
+        canvas.yview_moveto(.25)
+        antes=canvas.canvasy(0)
+        canvas.event_generate('<TouchpadScroll>',delta=(8<<16))
+        self.assertEqual(canvas.canvasy(0),antes)
+        canvas.event_generate('<TouchpadScroll>',delta=(8<<16)|(-24&0xffff))
+        self.assertEqual(canvas.canvasy(0)-antes,24)
+        canvas.event_generate('<TouchpadScroll>',delta=12)
+        self.assertEqual(canvas.canvasy(0)-antes,12)
+
+        self.app.nova_compra()
+        self.root.update()
+        popup=self.app.popup
+        popup.canvas.configure(scrollregion=(0,0,popup.canvas.winfo_width(),2000))
+        antes=popup.canvas.canvasy(0)
+        popup.body.event_generate('<TouchpadScroll>',delta=(-24&0xffff))
+        self.assertEqual(popup.canvas.canvasy(0)-antes,24)
+        self.assertFalse(self.erros)
+
     def test_fechar_popup_antes_da_exibicao(self):
         self.app.nova_compra()
         self.app.fechar_popup()
@@ -121,14 +144,13 @@ class TransicoesTests(unittest.TestCase):
     def test_retorno_reutiliza_widgets_e_fundos_prontos(self):
         self.app.home();self.estabilizar()
         page=self.app.page
-        cards=tuple(self.app.galeria.cards.values())
+        cards=tuple(self.app.lista.itens.values())
         self.app.inicio();self.estabilizar()
         self.app.home();self.estabilizar()
         self.assertIs(self.app.page,page)
-        self.assertEqual(tuple(self.app.galeria.cards.values()),cards)
+        self.assertEqual(tuple(self.app.lista.itens.values()),cards)
         for card in cards:
-            self.assertEqual(card.last_size,(card.winfo_width(),card.winfo_height()))
-            self.assertIsNone(card.render_job)
+            self.assertTrue(card.abrir.winfo_viewable())
         self.assertEqual(len(self.app.canvas.find_all()),1)
 
     def test_pagamento_invalida_resumo_em_cache(self):
@@ -174,7 +196,7 @@ class TransicoesTests(unittest.TestCase):
         self.app.inicio();self.estabilizar()
         self.root.geometry('1500x860');self.root.update()
         self.app.home();self.estabilizar()
-        self.assertEqual(self.app.galeria.colunas,3)
+        self.assertGreater(self.app.lista.winfo_width(),1350)
         for compra in self.banco.listar()[:8]:
             self.app.compra(compra['id']);self.estabilizar()
         self.assertLessEqual(len(self.app.cache_telas),5)
@@ -185,6 +207,14 @@ class TransicoesTests(unittest.TestCase):
         self.app.nova_compra();self.root.update()
         combo=self.app.campos['data_compra'].mes
         self.assertIsInstance(combo,Combobox)
+        if self.root.tk.call('tk','windowingsystem') == 'aqua':
+            self.root.tk.call('ttk::combobox::ConfigureAquaMenu',combo,combo.winfo_width())
+            pop=self.root.tk.call('ttk::combobox::PopdownWindow',combo)
+            self.root.tk.call(f'{pop}.menu','invoke',6)
+            self.root.update()
+            self.assertEqual(combo.get(),'07')
+            self.assertFalse(self.erros)
+            return
         combo.focus_force()
         self.root.tk.call('ttk::combobox::Post',combo)
         self.root.update()

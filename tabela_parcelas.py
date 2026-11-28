@@ -1,10 +1,10 @@
-"""Parcelas em colunas arredondadas, com acesso direto aos detalhes."""
+"""Parcelas em lista, com acesso direto aos detalhes."""
 import tkinter as tk
 from datetime import date
 
 from material_ui import (
     Frame, Button, IconButton, Scrollbar, RolagemCanvas, TEXT, MUTED, INSET,
-    HOVER, SURFACE, BLUE, GREEN, YELLOW, fundo,
+    HOVER, EDGE, fundo, vincular_rolagem,
 )
 from modelo import moeda, situacao
 
@@ -57,10 +57,8 @@ class TabelaParcelas(Frame):
         self.columnconfigure(0, weight=1)
 
         for titulo in self.TITULOS:
-            faixa = self.fundo_arredondado(self.cabecalho, SURFACE)
             texto = self.cabecalho.create_text(0, 0, text=titulo, fill=TEXT, font=('Segoe UI',10,'bold'))
-            coluna = self.fundo_arredondado(self.corpo, INSET)
-            self.colunas.append((faixa, texto, coluna))
+            self.colunas.append(texto)
 
         hoje = date.today().isoformat()
         for i, p in enumerate(self.parcelas):
@@ -75,32 +73,27 @@ class TabelaParcelas(Frame):
                     dica += ' · Pago ' + moeda(p['valor_pago'])
                 botao = AcaoParcela(self.corpo, dica + ' · Ver detalhes', lambda pid=p['id']: abrir(pid),
                                     'check' if paga else 'close' if cancelada else 'more')
-            botao.configure(bg=INSET)
+            botao.configure(bg=fundo(self))
             botao.bind('<FocusIn>', lambda e, n=i: self.mostrar_linha(n), add='+')
-            botao.bind('<MouseWheel>', self.rolagem.roda, add='+')
+            vincular_rolagem(botao, self.rolagem.roda)
             self.botoes.append(botao)
             self.janelas.append(self.corpo.create_window(0, 0, window=botao))
-            cor = GREEN if paga else SURFACE if cancelada else YELLOW if p['vencimento'] < hoje else BLUE
+            cor = '#edba99' if not paga and not cancelada and p['vencimento'] < hoje else TEXT
             tag = f'parcela-{p["id"]}'
-            selo = self.fundo_arredondado(self.corpo, cor, tag)
+            divisor = self.corpo.create_line(0, 0, 0, 0, fill=EDGE)
             valores = (p['numero'], self.data(p['vencimento']), moeda(p['valor']), estado, self.data(p['data_pagamento']))
             textos = [
-                self.corpo.create_text(0, 0, text=valor, fill=MUTED if coluna == 4 else TEXT,
+                self.corpo.create_text(0, 0, text=valor, fill=cor if coluna == 3 else MUTED if coluna == 4 else TEXT,
                                        font=('Segoe UI',11,'bold' if coluna == 0 else 'normal'), tags=(tag,'detalhe'))
                 for coluna, valor in enumerate(valores)
             ]
-            self.linhas.append((selo, textos))
+            self.linhas.append((divisor, textos))
             self.corpo.tag_bind(tag, '<Button-1>', lambda e, pid=p['id']: abrir(pid))
         self.corpo.tag_bind('detalhe', '<Enter>', lambda e: self.corpo.configure(cursor='hand2'))
         self.corpo.tag_bind('detalhe', '<Leave>', lambda e: self.corpo.configure(cursor=''))
         self.corpo.bind('<Configure>', self.desenhar)
-        self.corpo.bind('<MouseWheel>', self.rolagem.roda)
-        self.cabecalho.bind('<MouseWheel>', self.rolagem.roda)
-
-    @staticmethod
-    def fundo_arredondado(canvas, cor, tag=None):
-        return canvas.create_polygon(0, 0, 0, 0, smooth=True, splinesteps=24,
-                                     fill=cor, outline='', tags=(tag, 'detalhe') if tag else ())
+        vincular_rolagem(self.corpo, self.rolagem.roda)
+        vincular_rolagem(self.cabecalho, self.rolagem.roda)
 
     @staticmethod
     def data(valor):
@@ -123,16 +116,13 @@ class TabelaParcelas(Frame):
         self.corpo.configure(scrollregion=(0, 0, largura, self.total))
         passo = largura / len(self.TITULOS)
         self.centros = [(i + .5) * passo for i in range(len(self.TITULOS))]
-        for x, (faixa, titulo, coluna) in zip(self.centros, self.colunas):
-            x1, x2 = x-passo/2+5, x+passo/2-5
-            self.cabecalho.coords(faixa, cantos(x1, 2, x2, 48, 22))
+        for x, titulo in zip(self.centros, self.colunas):
             self.cabecalho.coords(titulo, x, 25)
-            self.corpo.coords(coluna, cantos(x1, 0, x2, self.total, 24))
         colunas_texto = (*self.centros[:4], self.centros[5])
-        for i, (selo, textos) in enumerate(self.linhas):
+        for i, (divisor, textos) in enumerate(self.linhas):
             y = 12 + (i + .5) * self.ALTURA_LINHA
-            x = self.centros[3]
-            self.corpo.coords(selo, cantos(x-passo/2+9, y-16, x+passo/2-9, y+16, 16))
+            base = y + self.ALTURA_LINHA/2
+            self.corpo.coords(divisor, 0, base, largura, base)
             for coluna, texto in zip(colunas_texto, textos):
                 self.corpo.coords(texto, coluna, y)
             self.corpo.coords(self.janelas[i], self.centros[4], y)

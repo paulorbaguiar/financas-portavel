@@ -79,7 +79,7 @@ class ImagensTests(unittest.TestCase):
             app.popup.cancelar()
             i=self.b.salvar(self.compra)
             app.home()
-            self.assertIn(i,app.galeria.cards)
+            self.assertIn(i,app.lista.itens)
             app.compra(i)
             self.assertFalse(hasattr(app,'imagem_compra'))
             app.abrir_assinaturas()
@@ -94,7 +94,7 @@ class ImagensTests(unittest.TestCase):
                 tela.campos['imagem'].escolher()
             tela.salvar()
             j = self.s.listar()[0]['id']
-            self.assertIn(j,tela.galeria.cards)
+            self.assertIn(j,tela.lista.itens)
             tela.editar(j)
             self.assertIsNotNone(tela.campos['imagem'].foto)
             with patch('imagens.filedialog.askopenfilename',return_value=''):

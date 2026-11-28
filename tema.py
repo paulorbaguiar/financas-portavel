@@ -51,7 +51,7 @@ class Panel(tk.Canvas):
 
     def fit(self, event=None):
         wanted = self.body.winfo_reqheight() + 2*self.padding
-        if int(float(self.cget('height'))) != wanted:
+        if self.winfo_pixels(self.cget('height')) != wanted:
             self.configure(height=wanted)
 
     def layout(self, event=None):

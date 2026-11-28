@@ -28,7 +28,7 @@ class RefinamentoTests(unittest.TestCase):
         self.root.update_idletasks();self.app.fechar();self.tmp.cleanup()
 
     def test_cores_persistem_e_campos_opcionais_preservam(self):
-        self.assertEqual(len(CORES),16)
+        self.assertEqual(len(CORES),28)
         i=self.b.salvar({**self.base,'accent':'Coral'})
         self.b.salvar({**self.base,'descricao':'Renomeado'},i)
         self.assertEqual(self.b.listar()[0]['accent'],'Coral')
@@ -49,16 +49,9 @@ class RefinamentoTests(unittest.TestCase):
         self.b.salvar({**self.base,'accent':'Menta'})
         self.b.salvar({**self.base,'descricao':'Um produto com nome longo que ocupa mais de uma linha no card','accent':'Azul'})
         self.app.home();self.root.update()
-        botoes=[next(w for w in widgets(c) if isinstance(w,Button)) for c in self.app.galeria.cards.values()]
-        self.assertEqual(botoes[0].winfo_rooty(),botoes[1].winfo_rooty())
-        valores=[c.conteudo.winfo_rooty()+c.conteudo.coords('valor')[1] for c in self.app.galeria.cards.values()]
-        self.assertEqual(valores[0],valores[1])
-        for card in self.app.galeria.cards.values():
-            botao=next(w for w in widgets(card) if isinstance(w,Button))
-            grupo=botao.master
-            self.assertLessEqual(abs((grupo.winfo_rootx()+grupo.winfo_width()/2)-(card.winfo_rootx()+card.winfo_width()/2)),2)
-            x1,_,x2,_=card.conteudo.bbox('ilustracao')
-            self.assertGreater(x2-x1,100)
+        linhas=list(self.app.lista.itens.values())
+        self.assertEqual(linhas[0].abrir.winfo_rootx(),linhas[1].abrir.winfo_rootx())
+        self.assertLess(linhas[0].winfo_rooty(),linhas[1].winfo_rooty())
         self.app.nova_compra()
         self.assertNotIn('imagem',self.app.campos)
         self.app.campos['accent'].set('Lilás')
@@ -123,8 +116,8 @@ class RefinamentoTests(unittest.TestCase):
             return sum((x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4)*k for x,k in zip(v,(.2126,.7152,.0722)))
         from material_ui import ACCENTS, TEXT, MUTED, NAV, NAV_TEXT
         for fundo in ACCENTS:
-            self.assertGreaterEqual((lum(fundo)+.05)/(lum(TEXT)+.05),4.5)
-            self.assertGreaterEqual((lum(fundo)+.05)/(lum(MUTED)+.05),3)
+            self.assertGreaterEqual((lum(TEXT)+.05)/(lum(fundo)+.05),4.5)
+            self.assertGreaterEqual((lum(MUTED)+.05)/(lum(fundo)+.05),3)
         self.assertGreaterEqual((lum(NAV_TEXT)+.05)/(lum(NAV)+.05),4.5)
 
 if __name__=='__main__':unittest.main()

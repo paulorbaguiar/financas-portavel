@@ -1,7 +1,7 @@
-"""Assinaturas em cards, com consulta separada da edição."""
-from material_ui import Frame, texto
-from tkinter import StringVar
-from material_ui import TEXT, MUTED, BLUE, SURFACE
+"""Assinaturas em lista, com consulta separada da edição."""
+from material_ui import Frame
+from acentos import CampoCor, CORES
+from editorial_ui import Lista, destaque, detalhes_em_lista
 from datetime import date
 import sqlite3
 from tkinter import ttk
@@ -10,15 +10,15 @@ from modelo import moeda, valor_editavel
 from assinaturas import PERIODOS, proximas
 from imagens import CampoImagem
 from ui_basica import SeletorData
-from material_ui import texto, Button, Panel, Galeria, capa, Letreiro, IconButton, BlocoCalendario, Combobox
+from material_ui import texto, Button, capa, IconButton, Combobox
 
 
 class TelaAssinaturas:
-    def __init__(self,app):
+    def __init__(self,app,mostrar=True):
         self.app=app
         self.banco=app.assinaturas_banco
         self.rascunho=None
-        self.mostrar()
+        if mostrar: self.mostrar()
 
     def mostrar(self):
         a=self.app
@@ -26,25 +26,19 @@ class TelaAssinaturas:
         a.cabecalho('Assinaturas',voltar=a.inicio,acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas)
         mensal,anual=self.banco.totais()
         registros=self.banco.listar()
-        a.cards(a.page,[('Total mensal',moeda(mensal),'Somente planos mensais ativos'),('Custo anual previsto',moeda(anual),'Todos os planos ativos'),('Serviços ativos',str(sum(r['ativa'] for r in registros)),f'{sum(not r["ativa"] for r in registros)} cancelados')])
-        texto(a.page,'Seus serviços',size=22,bold=True).pack(anchor='w',padx=10,pady=(20,12))
-        self.galeria=Galeria(a.page);self.galeria.pack(fill='x')
+        # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.
+        equivalente=(anual+6)//12
+        ativos=sum(r['ativa'] for r in registros)
+        destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano')
+        self.lista=Lista(a.page)
         for r in registros:
-            panel=Panel(self.galeria,padding=24,color=BLUE if r['ativa'] else SURFACE)
-            titulo_cor,valor_cor=TEXT,MUTED
-            footer=Frame(panel.body);footer.pack(side='bottom',fill='x',pady=(14,0))
-            capa(panel.body,r['imagem'],icone=True)
-            texto(panel.body,'ATIVA' if r['ativa'] else 'CANCELADA',size=9,muted=True).pack(anchor='center')
-            Letreiro(panel.body,r['nome'],size=18,color=titulo_cor).pack(fill='x',pady=(8,12))
-            texto(panel.body,moeda(r['valor']),size=25,bold=True,foreground=TEXT).pack(anchor='center')
-            texto(panel.body,r['tipo']+' · por cobrança',muted=True).pack(anchor='center',pady=(2,14))
             datas=proximas(r,quantidade=1)
-            texto(panel.body,'Próxima: '+(datas[0].strftime('%d/%m/%Y') if datas else '—'),muted=True).pack(anchor='center')
-            IconButton(footer,'Ver assinatura',lambda i=r['id']:self.detalhes(i),'next').pack(anchor='center')
-            self.galeria.adicionar(r['id'],panel)
+            dia=datas[0].strftime('%d/%m/%Y') if datas else '—'
+            sub=r['tipo'] if r['ativa'] else 'Cancelada'
+            self.lista.linha(r['id'],r['nome'],sub,dia,moeda(r['valor']),r['accent'],'credit-card',
+                               lambda i=r['id']:self.detalhes(i))
         if not registros:
-            box=a.painel('Nenhuma assinatura cadastrada')
-            texto(box,'Use o botão + para adicionar seu primeiro serviço.',muted=True).pack(anchor='center')
+            a.painel('Nenhuma assinatura cadastrada')
 
     def sobre_assinaturas(self):
         mensal,anual=self.banco.totais()
@@ -60,18 +54,19 @@ class TelaAssinaturas:
         self.identificador=identificador
         r=self.banco.obter(identificador)
         if a.limpar_tela(('assinatura',identificador)): return
-        a.cabecalho(r['nome'],'Cancelada' if not r['ativa'] else '',self.mostrar,('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
+        a.cabecalho(r['nome'],'Cancelada' if not r['ativa'] else '',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
         if r['imagem']: capa(a.page,r['imagem'],icone=True)
-        a.cards(a.page,[('Valor por cobrança',moeda(r['valor']),''),('Periodicidade',r['tipo'],''),('Dia de cobrança',str(r['dia']),'')])
-        box=a.painel('Próximas cobranças')
+        destaque(a.page,'Valor por cobrança',moeda(r['valor']),f'Dia {r["dia"]}',CORES[r['accent']])
         datas=proximas(r)
-        if datas:
-            grade=Frame(box);grade.pack(fill='x')
-            for i,d in enumerate(datas):
-                grade.columnconfigure(i%3,weight=1,uniform='datas')
-                BlocoCalendario(grade,d.strftime('%d/%m/%Y')).grid(row=i//3,column=i%3,sticky='ew',padx=3,pady=3)
-        else: texto(box,'Nenhuma cobrança prevista.',muted=True).pack(anchor='center')
+        intervalo=PERIODOS[r['tipo']]
+        detalhes_em_lista(a.page,[('Periodicidade',r['tipo']),
+            ('Próxima cobrança',datas[0].strftime('%d/%m/%Y') if datas else '—'),
+            ('Equivalente mensal',moeda((r['valor']+intervalo//2)//intervalo)),
+            ('Cor',r['accent'])])
         Button(a.page,'Cancelar assinatura' if r['ativa'] else 'Reativar assinatura',self.alterar_situacao).pack(anchor='center',pady=(18,12))
+        if len(datas)>1:
+            box=a.painel('Cobranças seguintes')
+            detalhes_em_lista(box,[(d.strftime('%d/%m/%Y'),moeda(r['valor'])) for d in datas[1:]])
 
     def sobre_servico(self,identificador):
         r=self.banco.obter(identificador)
@@ -119,12 +114,13 @@ class TelaAssinaturas:
         if valores['prioridade'] and valores['prioridade'] not in ('Alta','Média','Baixa'):
             texto(body,'Prioridade anterior: '+valores['prioridade']+'. Selecione Alta, Média ou Baixa.',muted=True,wraplength=680,justify='center').pack(anchor='center')
         a.ajuda_formulario('O valor corresponde a uma cobrança do período escolhido. A prioridade é opcional.\nImagens: PNG, JPG, WebP, ICO, BMP ou GIF, até 20 MB.\nMeses sem o dia escolhido usam o último dia do mês.')
-        # Mantém a escolha anterior no banco; a identidade por cores vem depois.
-        self.campos['accent']=StringVar(body,value=valores.get('accent','Branco'))
+        texto(form,'Cor',size=12,bold=True).grid(row=8,column=0,sticky='w',pady=6)
+        self.campos['accent']=CampoCor(form,valores.get('accent','Branco'))
+        self.campos['accent'].grid(row=8,column=1,sticky='ew',pady=6)
         texto(form,'Ícone (opcional)',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=6)
         self.campos['imagem']=CampoImagem(form,valores['imagem'],titulo='',icone=True,compacto=True)
         self.campos['imagem'].grid(row=7,column=1,sticky='w',pady=6)
-        IconButton(a.popup.footer,'Salvar assinatura',self.salvar,'check',width=160,pill=True).pack(anchor='center')
+        Button(a.popup.footer,'Salvar assinatura',self.salvar,icon='check',primary=True).pack(anchor='center')
         self.campos['nome'].focus_set()
 
     def salvar(self):

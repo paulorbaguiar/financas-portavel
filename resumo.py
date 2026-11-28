@@ -23,7 +23,7 @@ def calcular(banco, hoje=None):
             resultado['pago_canceladas'] += pago
             resultado['compras'].append(dict(id=compra['id'],descricao=compra['descricao'],
                 quantidade=len(parcelas),quitadas=len(pagas),faltam=0,saldo=0,pago=pago,
-                juros_pagos=juros_pagos,proximo=None,termino=None,situacao='Cancelada'))
+                juros_pagos=juros_pagos,proximo=None,valor_proximo=None,termino=None,situacao='Cancelada'))
             continue
         resultado['total'] += compra['valor_total']
         resultado['base'] += compra['valor_base']
@@ -47,10 +47,12 @@ def calcular(banco, hoje=None):
             grupo = resultado['meses'].setdefault(mes, dict(quantidade=0, valor=0))
             grupo['quantidade'] += 1
             grupo['valor'] += p['valor']
+        proxima=min(abertas,key=lambda p:(p['vencimento'],p['numero']),default=None)
         resultado['compras'].append(dict(id=compra['id'], descricao=compra['descricao'],
             quantidade=len(parcelas), quitadas=len(pagas), faltam=len(abertas), saldo=saldo,
             pago=pago, juros_pagos=juros_pagos,
-            proximo=min((p['vencimento'] for p in abertas), default=None),
+            proximo=proxima['vencimento'] if proxima else None,
+            valor_proximo=proxima['valor'] if proxima else None,
             termino=max((p['vencimento'] for p in abertas), default=None),
             situacao='Concluída' if not abertas else 'Perto de terminar' if len(abertas) <= 3 else 'Em andamento'))
     resultado['compras'].sort(key=lambda c: (c['faltam'] == 0, c['faltam'], c['descricao']))
@@ -80,3 +82,26 @@ def mensal(banco, ano, mes, hoje=None):
                 r['pago'] += p['valor_pago']
                 r['descontos'] += p['valor'] - p['valor_pago']
     return r
+
+
+def panorama(banco, periodo):
+    """Compras pela contratação e desembolsos pela data efetiva do pagamento."""
+    indice=(periodo.year-1)*12+periodo.month-1
+    meses=[]
+    for i in range(max(0,indice-5),indice+1):
+        ano,mes=divmod(i,12)
+        meses.append(date(ano+1,mes+1,1).isoformat()[:7])
+    inicio,fim=meses[0]+'-01',meses[-1]+'-31'
+    conexao=banco.conexao
+    compras=dict(conexao.execute("""
+        SELECT substr(data_compra,1,7),sum(valor_total) FROM compras
+        WHERE cancelada=0 AND data_compra BETWEEN ? AND ? GROUP BY 1""",(inicio,fim)))
+    pagamentos=dict(conexao.execute("""
+        SELECT substr(data_pagamento,1,7),sum(valor_pago) FROM parcelas
+        WHERE data_pagamento BETWEEN ? AND ? GROUP BY 1""",(inicio,fim)))
+    saldo,do_mes=conexao.execute("""
+        SELECT coalesce(sum(p.valor),0),
+               coalesce(sum(CASE WHEN p.vencimento BETWEEN ? AND ? THEN p.valor ELSE 0 END),0)
+        FROM parcelas p JOIN compras c ON c.id=p.compra_id
+        WHERE c.cancelada=0 AND p.data_pagamento IS NULL""",(periodo.isoformat(),fim)).fetchone()
+    return [(mes,compras.get(mes,0),pagamentos.get(mes,0)) for mes in meses],saldo,do_mes

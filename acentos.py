@@ -8,7 +8,13 @@ PASTEIS = {
     'Celeste':'#cce7ee', 'Azul':'#ceddf5', 'Pervinca':'#d7d8f4',
     'Lilás':'#e3d5f2', 'Malva':'#eed1e8', 'Prata azulada':'#d9e2e9',
 }
-CORES = {'Branco':'#f0eadc', **PASTEIS}
+EDITORIAIS = {
+    'Grafite':'#494743', 'Azul-tinta':'#274867', 'Ameixa':'#633d58',
+    'Terracota':'#854a31', 'Verde-pinho':'#245747', 'Petróleo':'#285c60',
+    'Ardósia':'#465668', 'Oliva':'#515b39', 'Tabaco':'#644938',
+    'Bordô':'#70394a', 'Índigo':'#48456a', 'Ocre':'#785a32',
+}
+CORES = {'Branco':'#f0eadc', **EDITORIAIS, **PASTEIS}
 
 
 def validar_cor(nome):
@@ -29,7 +35,9 @@ def tinta(cor):
     valores = [int(cor[i:i+2],16)/255 for i in (1,3,5)]
     lum = sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*peso
               for v,peso in zip(valores,(.2126,.7152,.0722)))
-    return '#191916' if (lum+.05)/.059 >= 4.5 else '#ffffff'
+    if (lum+.05)/.06 >= 4.5:
+        return '#191916'
+    return '#ffffff' if 1.05/(lum+.05) >= 4.5 else '#000000'
 
 
 class CampoCor:

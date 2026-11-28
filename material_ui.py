@@ -5,6 +5,7 @@ captura o desktop. Os controles ttk mantêm edição, seleção e teclado nativo
 """
 import tkinter as tk
 import time
+import subprocess
 from collections import OrderedDict
 from tkinter import ttk
 from functools import lru_cache
@@ -14,21 +15,21 @@ from PIL import Image, ImageDraw, ImageTk, ImageOps, ImageChops
 from icones_ui import desenhar, icone_da_acao
 
 # Paleta compartilhada: creme, tinta e acentos suaves.
-BG = '#faf5e7'
-SURFACE = '#f0eadc'
-TEXT = '#191916'
-MUTED = '#625f54'
-EDGE = '#c4bda9'
-INSET = '#fffcf3'
-HOVER = '#e4dcc9'
-SELECTED = '#edd0e0'
-PINK = '#efb5d6'
-YELLOW = '#f4dc69'
-BLUE = '#b7cbed'
-GREEN = '#a9ba78'
-ACCENTS = (PINK, BLUE, YELLOW, GREEN)
-NAV = '#151513'
-NAV_TEXT = '#faf5e7'
+BG = '#222222'
+SURFACE = '#292928'
+TEXT = '#f5f1ea'
+MUTED = '#c6bfb5'
+EDGE = '#4b4844'
+INSET = '#302f2e'
+HOVER = '#41403d'
+SELECTED = '#494641'
+PINK = '#4b4844'
+YELLOW = '#614837'
+BLUE = '#35495e'
+GREEN = '#345044'
+ACCENTS = (SURFACE, SURFACE, SURFACE, SURFACE)
+NAV = '#373633'
+NAV_TEXT = TEXT
 
 
 class Animacao:
@@ -48,6 +49,9 @@ class Animacao:
 
     def iniciar(self,aplicar,duracao=0.12):
         self.cancelar()
+        if getattr(self.widget._root(),'movimento_reduzido',False):
+            aplicar(1)
+            return
         inicio=time.perf_counter()
         def frame():
             self.job=None
@@ -76,8 +80,10 @@ class Combobox(ttk.Combobox):
         super().__init__(parent,**kwargs)
         self.movimento=Animacao(self)
         self.popdown=None
-        self.map_command=self.register(self.exibir_lista)
-        self.configure(postcommand=self.preparar_lista)
+        # O Tk usa um menu nativo no macOS, sem uma janela de lista para animar.
+        if self.tk.call('tk','windowingsystem') != 'aqua':
+            self.map_command=self.register(self.exibir_lista)
+            self.configure(postcommand=self.preparar_lista)
 
     def preparar_lista(self):
         self.movimento.cancelar()
@@ -128,6 +134,14 @@ class Frame(ttk.Frame):
 
 
 def aplicar(root):
+    root.movimento_reduzido=False
+    if root.tk.call('tk','windowingsystem')=='aqua':
+        try:
+            ajuste=subprocess.run(['/usr/bin/defaults','read','com.apple.universalaccess','reduceMotion'],
+                capture_output=True,text=True,timeout=.5,check=False)
+            root.movimento_reduzido=ajuste.stdout.strip().lower() in ('1','true','yes')
+        except (OSError,subprocess.TimeoutExpired):
+            pass
     root.configure(bg=BG)
     root.option_add('*Font', ('Segoe UI', 10))
     root.option_add('*TCombobox*Listbox.background', INSET)
@@ -170,7 +184,7 @@ def barra_escura(window):
         hwnd = user.GetAncestor(window.winfo_id(),2)
         setter = ctypes.windll.dwmapi.DwmSetWindowAttribute
         setter.argtypes = [wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
-        for attr,value in ((20,0),(35,0xe7f5fa),(36,0x161919)):
+        for attr,value in ((20,1),(35,0x222222),(36,0xeaf1f5)):
             v = ctypes.c_uint(value)
             setter(hwnd,attr,ctypes.byref(v),ctypes.sizeof(v))
     except (AttributeError,OSError,tk.TclError):
@@ -263,7 +277,7 @@ class Panel(tk.Canvas):
 
     def fit(self, event=None):
         wanted = self.body.winfo_reqheight() + 2 * self.padding
-        if int(self.cget('height')) != wanted:
+        if self.winfo_pixels(self.cget('height')) != wanted:
             self.configure(height=wanted)
 
     def layout(self, event=None):
@@ -322,7 +336,7 @@ class Button(tk.Canvas):
         self.custom_fill=fill
         self.custom_hover=hover_color
         self.cor_atual=fill or (TEXT if primary else INSET)
-        self.ink=ink or (NAV_TEXT if primary else TEXT)
+        self.ink=ink or (BG if primary else TEXT)
         self.icon_image = ImageTk.PhotoImage(desenhar(self.icon,cor=self.ink), master=self)
         self.bind('<Configure>', self.draw)
         self.bind('<FocusIn>', self.draw)
@@ -356,7 +370,7 @@ class Button(tk.Canvas):
             self.create_image(x+10,h/2,image=self.icon_image,tags='conteudo')
             if self.label:
                 self.create_text(x+28,h/2,anchor='w',text=self.label,font=self.font,fill=self.ink,tags='conteudo')
-        alvo=('#414139' if self.hover or self.pressed else TEXT) if self.primary else (HOVER if self.hover or self.pressed else INSET)
+        alvo=('#dcd4c9' if self.hover or self.pressed else TEXT) if self.primary else (HOVER if self.hover or self.pressed else INSET)
         if self.custom_fill:
             alvo=(self.custom_hover or self.custom_fill) if self.hover or self.pressed else self.custom_fill
         self.itemconfigure(self.surface_item,outline=TEXT if focused else alvo,width=2 if focused else 1)
@@ -465,43 +479,6 @@ def Icone(parent, nome, tamanho=28):
     return label
 
 
-class Galeria(Frame):
-    def __init__(self,parent,card_size=None):
-        super().__init__(parent)
-        self.card_size=card_size
-        self.cards={}
-        self.colunas=0
-        self.layout_job=None
-        self.layout_state=None
-        self.bind('<Configure>',self.agendar)
-
-    def adicionar(self,identificador,card):
-        self.cards[identificador]=card
-        self.agendar()
-
-    def agendar(self,event=None):
-        if self.layout_job is None:
-            self.layout_job=self.after_idle(self.layout)
-
-    def layout(self,event=None):
-        self.layout_job=None
-        n=max(1,self.winfo_width()//(self.card_size[0]+16)) if self.card_size else max(1,min(3,self.winfo_width()//360))
-        state=(n,len(self.cards))
-        if state==self.layout_state: return
-        self.layout_state=state
-        if n!=self.colunas:
-            for i in range(max(3,n,self.colunas)):
-                self.columnconfigure(i,weight=0 if self.card_size else (1 if i<n else 0),uniform='' if self.card_size else ('cards' if i<n else ''))
-            self.colunas=n
-        for i,card in enumerate(self.cards.values()):
-            card.grid(row=i//n,column=i%n,sticky='' if self.card_size else 'nsew',padx=8 if self.card_size else 3,pady=8 if self.card_size else 4)
-
-    def destroy(self):
-        if self.layout_job:
-            self.after_cancel(self.layout_job)
-        super().destroy()
-
-
 def capa(parent, dados, icone=False):
     # Logos continuam legíveis em uma placa neutra; compras não usam imagens.
     w, h = (64, 64) if icone else (280, 150)
@@ -525,24 +502,14 @@ def capa(parent, dados, icone=False):
     return canvas
 
 
-class BlocoCalendario(tk.Canvas):
-    """Data em uma superfície compacta de altura fixa, sem painéis aninhados."""
-    def __init__(self,parent,data):
-        super().__init__(parent,width=1,height=96,bg=fundo(parent),bd=0,highlightthickness=0)
-        self.data=data
-        self.foto=ImageTk.PhotoImage(desenhar('calendar',22,cor=TEXT),master=self)
-        self.bind('<Configure>',self.desenhar)
+def vincular_rolagem(widget, comando):
+    widget.bind('<MouseWheel>', comando, add='+')
+    if widget.tk.call('info', 'commands', '::tk::PreciseScrollDeltas'):
+        def gesto(event):
+            _, vertical = widget.tk.call('::tk::PreciseScrollDeltas', event.delta)
+            return comando(event, pixels=-vertical)
 
-    def desenhar(self,event=None):
-        self.delete('all')
-        w,h=self.winfo_width(),self.winfo_height()
-        if w<2:return
-        x1,y1,x2,y2,r=4,4,w-4,h-4,18
-        self.create_polygon(x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,
-            x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1,
-            smooth=True,splinesteps=24,fill=INSET,outline=EDGE)
-        self.create_image(w/2,29,image=self.foto)
-        self.create_text(w/2,65,text=self.data,fill=TEXT,font=('Segoe UI',14,'bold'))
+        widget.bind('<TouchpadScroll>', gesto, add='+')
 
 
 class RolagemCanvas:
@@ -570,14 +537,16 @@ class RolagemCanvas:
         else:
             self.canvas.yview_scroll(int(valor)*(self.passo if unidade=='units' else 1),unidade)
 
-    def roda(self,event):
-        delta=-event.delta*self.passo/120
+    def roda(self,event,*,pixels=None):
+        delta=-event.delta*self.passo/120 if pixels is None else pixels
+        if not delta:
+            return None
         inicio,fim=self.canvas.yview()
-        if not delta or (delta<0 and inicio<=0) or (delta>0 and fim>=1):
+        if (delta<0 and inicio<=0) or (delta>0 and fim>=1):
             self.cancelar()
             return None
         atual=round(self.canvas.canvasy(0))
-        if abs(event.delta)<120:
+        if pixels is not None or abs(event.delta)<120:
             if self.job is not None:
                 self.cancelar()
             self.fracao+=delta
@@ -635,7 +604,7 @@ class Popup(tk.Toplevel):
         window=self.canvas.create_window(0,0,window=self.body,anchor='nw')
         self.body.bind('<Configure>',lambda e:self.canvas.configure(scrollregion=self.canvas.bbox('all')))
         self.canvas.bind('<Configure>',lambda e:self.canvas.itemconfigure(window,width=e.width))
-        self.bind('<MouseWheel>',self.rolar)
+        vincular_rolagem(self,self.rolar)
         self.protocol('WM_DELETE_WINDOW',self.cancelar)
         self.bind('<Escape>',lambda e:self.cancelar())
         self.cabecalho=Frame(self.body)
@@ -662,9 +631,9 @@ class Popup(tk.Toplevel):
         self.deiconify();barra_escura(self)
         self.grab_set()
 
-    def rolar(self,event):
+    def rolar(self,event,*,pixels=None):
         if event.widget.winfo_class()!='TCombobox':
-            self.rolagem.roda(event)
+            self.rolagem.roda(event,pixels=pixels)
         return 'break'
 
     def cancelar(self):
@@ -695,7 +664,10 @@ class Scrollbar(tk.Canvas):
             self.bind('<'+key+'>',lambda e,d=delta:self.step(d,'units'))
         self.bind('<Prior>',lambda e:self.step(-1,'pages'));self.bind('<Next>',lambda e:self.step(1,'pages'))
         self.bind('<Home>',lambda e:self.goto(0));self.bind('<End>',lambda e:self.goto(1))
-        self.bind('<MouseWheel>',roda or (lambda e:self.step(-int(e.delta/120),'units')))
+        if roda:
+            vincular_rolagem(self,roda)
+        else:
+            self.bind('<MouseWheel>',lambda e:self.step(-int(e.delta/120),'units'))
 
     def set(self,first,last):
         first=max(0.,min(1.,float(first)))

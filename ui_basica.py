@@ -1,5 +1,5 @@
 """Campos e tabelas nativos com a aparência material compartilhada."""
-from material_ui import Frame, texto, Combobox
+from material_ui import Frame, texto, Combobox, SURFACE
 from tkinter import ttk
 from datetime import date
 from calendar import monthrange
@@ -28,7 +28,7 @@ def table(parent, columns, height=6):
     frame.pack(fill='both', expand=True, pady=(6, 0))
     tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show='headings',
                         selectmode='browse', height=height)
-    tree.tag_configure('alternada',background='#f0eadc')
+    tree.tag_configure('alternada',background=SURFACE)
     inserir=tree.insert
     def inserir_linha(parent,index,**kwargs):
         if len(tree.get_children(parent))%2:
