@@ -191,6 +191,30 @@ class ModoCartaoTests(unittest.TestCase):
         self.assertEqual(carrossel.pos, float(carrossel.indice))
         self.assertFalse(self.erros)
 
+    def test_vao_igual_entre_cartoes_e_setas_livres(self):
+        self.app.preferencias['modo_compras'] = 'cartao'
+        self.app.home(); self.esperar(1.6)
+        carrossel = self.app.carrossel_compras
+        _, cartao, _, passo = carrossel.medidas()
+        borda = lambda d: cartao * carrossel.escala(d) / 2
+        vaos = [carrossel.deslocamento(d + 1, cartao) - carrossel.deslocamento(d, cartao) - borda(d) - borda(d + 1)
+                for d in range(3)]
+        for vao in vaos:
+            self.assertAlmostEqual(vao, carrossel.VAO, places=6)
+        self.assertAlmostEqual(passo, carrossel.deslocamento(1, cartao))
+        self.assertAlmostEqual(carrossel.deslocamento(-1.5, cartao), -carrossel.deslocamento(1.5, cartao))
+        largura = carrossel.winfo_width()
+        vizinho = largura / 2 - passo - borda(1)
+        self.assertGreaterEqual(vizinho, carrossel.MARGEM_SETA - 1)
+
+    def test_nome_longo_nao_encosta_no_valor(self):
+        from cartoes_ui import nome_que_cabe
+        nome, fonte = nome_que_cabe(self.root, 'Bradesco Amazon Prime Platinum Internacional', 150, 19)
+        self.assertTrue(nome.endswith('…'))
+        self.assertLessEqual(fonte.measure(nome), 150)
+        nome, _ = nome_que_cabe(self.root, 'Inter', 150, 19)
+        self.assertEqual(nome, 'Inter')
+
     def test_assinaturas_tem_modo_proprio(self):
         self.app.preferencias['modo_compras'] = 'cartao'
         self.app.abrir_assinaturas(); self.esperar(.8)

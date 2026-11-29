@@ -47,6 +47,29 @@ def cor_do_grupo(grupo):
     return grupo.get('cor') or SEM_CARTAO
 
 
+def fonte_cartao(canvas, tamanho, peso='normal'):
+    """Fontes medidas no próprio canvas, guardadas por tamanho."""
+    cache = canvas.__dict__.setdefault('_fontes_cartao', {})
+    chave = (tamanho, peso)
+    if chave not in cache:
+        cache[chave] = tkfont.Font(canvas, family=FONTE, size=tamanho, weight=peso)
+    return cache[chave]
+
+
+def nome_que_cabe(canvas, nome, limite, tamanho):
+    """Diminui o nome até caber ao lado do valor e, se ainda assim não couber, corta com reticências."""
+    minimo = max(6, round(tamanho * .78))
+    for t in range(tamanho, minimo - 1, -1):
+        fonte = fonte_cartao(canvas, -t, 'bold')
+        if fonte.measure(nome) <= limite:
+            return nome, fonte
+    fonte = fonte_cartao(canvas, -minimo, 'bold')
+    texto_cortado = nome
+    while texto_cortado and fonte.measure(texto_cortado + '…') > limite:
+        texto_cortado = texto_cortado[:-1]
+    return texto_cortado.rstrip() + '…', fonte
+
+
 def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
     """Cartão de crédito plano: faixas geométricas, chip, aproximação e nome."""
     altura = largura / 1.586
@@ -93,13 +116,26 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
                        fill=secundaria, font=(FONTE, px(12)))
     canvas.create_text(x2 - largura*.085, y1 + altura*.17, text='finanças.', anchor='e',
                        fill=tom(tinta_cartao), font=('Georgia', px(15), 'italic'))
-    canvas.create_text(x1 + largura*.085, y2 - altura*.17, text=grupo['nome'], anchor='w',
-                       fill=tom(tinta_cartao), font=(FONTE, px(19), 'bold'))
+    margem = largura * .085
+    limite_nome = largura - 2 * margem
     if grupo.get('valor'):
-        canvas.create_text(x2 - largura*.085, y2 - altura*.29, text=grupo.get('valor_rotulo', ''), anchor='e',
-                           fill=secundaria, font=(FONTE, px(10)))
-        canvas.create_text(x2 - largura*.085, y2 - altura*.17, text=grupo['valor'], anchor='e',
-                           fill=tom(tinta_cartao), font=(FONTE, px(14), 'bold'))
+        fonte_valor = fonte_cartao(canvas, px(14), 'bold')
+        fonte_rotulo = fonte_cartao(canvas, px(10))
+        ocupado = max(fonte_valor.measure(grupo['valor']), fonte_rotulo.measure(grupo.get('valor_rotulo', '')))
+        ao_lado = limite_nome - ocupado - 14 * k
+        nome, _ = nome_que_cabe(canvas, grupo['nome'], max(20, ao_lado), -px(19))
+        # Nome longo demais para dividir a linha com o valor: o valor sobe para a altura do chip.
+        if nome == grupo['nome']:
+            base_valor, limite_nome = y2 - altura*.17, ao_lado
+        else:
+            base_valor = oy + altura*.06
+        canvas.create_text(x2 - margem, base_valor - altura*.12, text=grupo.get('valor_rotulo', ''), anchor='e',
+                           fill=secundaria, font=fonte_rotulo)
+        canvas.create_text(x2 - margem, base_valor, text=grupo['valor'], anchor='e',
+                           fill=tom(tinta_cartao), font=fonte_valor)
+    nome, fonte_nome = nome_que_cabe(canvas, grupo['nome'], max(20, limite_nome), -px(19))
+    canvas.create_text(x1 + margem, y2 - altura*.17, text=nome, anchor='w',
+                       fill=tom(tinta_cartao), font=fonte_nome)
 
 
 class Carrossel(tk.Canvas):
@@ -204,16 +240,33 @@ class Carrossel(tk.Canvas):
             self.job = self.after(15, self.quadro)
 
     # ---- geometria ---------------------------------------------------
+    VAO = 26          # espaço igual entre as bordas de cartões vizinhos
+    MARGEM_SETA = 76  # faixa livre nas laterais para as setas
+
     def medidas(self):
         largura = max(320, self.winfo_width())
-        cartao = min(340, max(230, largura * .32))
+        # O ativo e um vizinho de cada lado cabem inteiros, sobrando espaço para as setas.
+        cabe = (largura / 2 - self.VAO - self.MARGEM_SETA) / (.5 + self.escala(1))
+        cartao = min(340, max(190, cabe))
         altura = cartao / 1.586
-        return largura, cartao, altura, cartao * .9
+        return largura, cartao, altura, self.deslocamento(1, cartao)
+
+    def deslocamento(self, d, cartao):
+        """Distância do centro até o cartão na posição d, com o mesmo vão entre todas as bordas."""
+        sinal = -1 if d < 0 else 1
+        d = abs(d)
+        borda = lambda k: cartao * self.escala(k) / 2
+        inteiro = int(d)
+        x = sum(borda(k) + self.VAO + borda(k + 1) for k in range(inteiro))
+        resto = d - inteiro
+        if resto:
+            x += resto * (borda(inteiro) + self.VAO + borda(inteiro + 1))
+        return sinal * x
 
     def faixa(self):
         _, _, altura, _ = self.medidas()
         centro = self.TOPO + altura/2
-        pontos = self.TOPO + altura + 30
+        pontos = self.TOPO + altura + 34
         return centro, pontos, pontos + 30
 
     def ajustar_altura(self):
@@ -338,29 +391,20 @@ class Carrossel(tk.Canvas):
         if not movendo:
             self.ajustar_altura()
 
-        # Fio que liga o cartão ativo aos itens.
-        ativos = [l for l in self.linhas if l['saida'] is None]
-        if ativos and self.grupos:
-            t = self.progresso(ativos[0]['t0'], .45, agora=agora)
-            if t > 0:
-                topo = pontos_y + 12 if len(self.grupos) > 1 else centro_y + altura_cartao/2
-                fim = topo + (inicio_linhas - topo) * suave(t)
-                self.create_line(meio, topo, meio, fim, width=2,
-                                 fill=misturar(ativos[0]['cor'], BG, .45 + .55 * (1 - t)))
-
         # 2. Indicadores: o do cartão ativo se alonga conforme ele chega ao centro.
         aparecer = self.progresso(self.entrada_t0, .5, .3, agora)
         if len(self.grupos) > 1 and aparecer > 0:
-            larguras = [8 + 20 * max(0, 1 - abs(i - self.pos)) for i in range(len(self.grupos))]
-            total = sum(larguras) + 8 * (len(larguras) - 1)
+            r, vao = 3.5, 9
+            larguras = [2*r + 16 * max(0, 1 - abs(i - self.pos)) for i in range(len(self.grupos))]
+            total = sum(larguras) + vao * (len(larguras) - 1)
             x = meio - total/2
             for i, wd in enumerate(larguras):
                 proximidade = max(0, 1 - abs(i - self.pos))
-                cor = misturar(misturar(MUTED, EDGE, .55), cor_do_grupo(self.grupos[i]), proximidade)
+                cor = misturar(misturar(MUTED, BG, .55), cor_do_grupo(self.grupos[i]), proximidade)
                 cor = misturar(cor, BG, 1 - aparecer)
-                retangulo(self, x, pontos_y - 4, x + wd, pontos_y + 4, 4, fill=cor, outline='')
-                self.alvos.append(('ponto', (x - 4, pontos_y - 10, x + wd + 4, pontos_y + 10), i))
-                x += wd + 8
+                self.pilula(x, pontos_y - r, x + wd, pontos_y + r, cor)
+                self.alvos.append(('ponto', (x - vao/2, pontos_y - 10, x + wd + vao/2, pontos_y + 10), i))
+                x += wd + vao
 
         # 3. Cartões: a entrada faz cada um subir como bolha, com um leve bounce.
         ordem = sorted(range(len(self.grupos)), key=lambda i: -abs(i - self.pos))
@@ -378,14 +422,16 @@ class Carrossel(tk.Canvas):
             subida = (1 - p) * 150
             s *= .55 + .45 * p
             apagar = 1 - suave(limitar(t * 1.7))
-            apagar = 1 - (1 - apagar) * (1 - .5 * min(1, abs(d)))
+            apagar = 1 - (1 - apagar) * (1 - .45 * min(1, abs(d)))
+            # Além do vizinho, o cartão some em vez de ficar cortado pela borda.
+            apagar = 1 - (1 - apagar) * (1 - suave(limitar((abs(d) - 1) / .7)))
             if apagar >= .995:
                 continue
             chave_realce = ('cartao', i)
             erguer = self.realce.get(chave_realce, 0.0)
             w = cartao * s
-            cx = meio + d * passo + (passo * .06 * (1 if d > 0 else -1) * limitar(abs(d) - 1))
-            cy = centro_y + subida + (1 - s) * 18 - 6 * erguer
+            cx = meio + self.deslocamento(d, cartao)
+            cy = centro_y + subida - 6 * erguer
             if cx + w/2 < -20 or cx - w/2 > largura + 20:
                 continue
             if 0 < t < 1:
@@ -404,7 +450,10 @@ class Carrossel(tk.Canvas):
             aparecer = self.progresso(self.entrada_t0, .4, .45, agora)
             if aparecer <= 0:
                 continue
-            x = 30 if direcao < 0 else largura - 30
+            # No meio do espaço livre entre a borda da janela e o cartão vizinho.
+            vizinho = meio - self.deslocamento(1, cartao) - cartao * self.escala(1) / 2
+            x = max(26, vizinho / 2)
+            x = x if direcao < 0 else largura - x
             acesa = self.realce.get(('seta', direcao), 0.0)
             fundo_seta = misturar(misturar(SURFACE, EDGE, acesa), BG, 1 - aparecer)
             self.create_oval(x - 19, centro_y - 19, x + 19, centro_y + 19, fill=fundo_seta, outline='')
@@ -427,6 +476,15 @@ class Carrossel(tk.Canvas):
             else:
                 self.realce[chave] = novo
         return movendo
+
+    def pilula(self, x1, y1, x2, y2, cor):
+        r = (y2 - y1) / 2
+        if x2 - x1 <= 2 * r + .5:
+            self.create_oval(x1, y1, x2, y2, fill=cor, outline='')
+            return
+        self.create_oval(x1, y1, x1 + 2*r, y2, fill=cor, outline='')
+        self.create_oval(x2 - 2*r, y1, x2, y2, fill=cor, outline='')
+        self.create_rectangle(x1 + r, y1, x2 - r, y2, fill=cor, outline='')
 
     def bolhas(self, cx, base, largura, cor, t):
         for deslocamento, raio, fase in ((-.3, 7, 0), (.06, 4.5, .12), (.3, 9, .05), (-.08, 5.5, .22)):
