@@ -2,7 +2,8 @@
 from material_ui import Frame, texto
 import tkinter as tk
 from tkinter import ttk
-from material_ui import BG, Button, texto, barra_escura, aparecer
+from material_ui import BG, Button, texto, barra_escura, aparecer, sumir
+from movimento import surgir_texto, reduzido
 
 
 class Avisos:
@@ -18,14 +19,24 @@ class Avisos:
         resultado=False
         body=Frame(dialog,padding=24)
         body.pack(fill='both',expand=True)
-        texto(body,title,size=20,bold=True,wraplength=460,justify='center',anchor='center').pack(fill='x')
-        texto(body,message,wraplength=460,justify='center',anchor='center').pack(fill='x',pady=(16,20))
+        titulo=texto(body,title,size=20,bold=True,wraplength=460,justify='center',anchor='center')
+        titulo.pack(fill='x')
+        mensagem=texto(body,message,wraplength=460,justify='center',anchor='center')
+        mensagem.pack(fill='x',pady=(16,20))
         actions=Frame(body);actions.pack(anchor='center')
 
+        fechando=False
         def fechar(valor=False):
-            nonlocal resultado
+            nonlocal resultado,fechando
+            if fechando: return
+            fechando=True
             resultado=valor
-            dialog.destroy()
+            dialog.grab_release()
+            def destruir():
+                try: dialog.destroy()
+                except tk.TclError: pass
+            if reduzido(dialog): destruir()
+            else: sumir(dialog,destruir,descer=8,duracao=0.14)
 
         cancel=None
         if confirmar:
@@ -41,7 +52,10 @@ class Avisos:
         x=max(0,min(parent.winfo_rootx()+(parent.winfo_width()-width)//2,dialog.winfo_screenwidth()-width))
         y=max(0,min(parent.winfo_rooty()+(parent.winfo_height()-height)//2,dialog.winfo_screenheight()-height))
         dialog.geometry(f'{width}x{height}+{x}+{y}')
-        aparecer(dialog)
+        # Sobe com mola enquanto o título e a mensagem surgem em sequência.
+        aparecer(dialog,subir=14,duracao=0.36,posicao=(x,y))
+        surgir_texto([titulo],atraso=0.04,duracao=0.30)
+        surgir_texto([mensagem],atraso=0.10,duracao=0.34)
         dialog.deiconify();dialog.update_idletasks();barra_escura(dialog)
         dialog.grab_set()
         (cancel if confirmar else ok).focus_set()

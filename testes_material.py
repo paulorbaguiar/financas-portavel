@@ -5,6 +5,7 @@ from pathlib import Path
 from app import Aplicativo, tk
 from modelo import Banco
 from material_ui import Button, TEXT, Letreiro
+from movimento import esperar_movimento
 
 
 def descendentes(widget):
@@ -53,6 +54,7 @@ class MaterialTests(unittest.TestCase):
         i=self.banco.salvar(dict(descricao='Produto azul',data_compra='01/01/2026',
             valor_base='120',valor_total='120',quantidade='3',primeiro_vencimento='10/01/2026',accent='Azul'))
         self.app.home();self.root.update()
+        esperar_movimento(self.root)
         card=self.app.lista.itens[i]
         self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('text'),'Produto azul')
         self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('fg'),TEXT)
