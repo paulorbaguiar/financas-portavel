@@ -4,6 +4,7 @@ import tkinter as tk
 from acentos import CORES, tinta
 from icones_compras import foto
 from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto
+from movimento import palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
 ROW_HOVER = '#2d2c29'
 
@@ -54,26 +55,60 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
         if t < 1:
             box.job_valor = box.after(16, quadro)
 
-    def iniciar(event=None):
-        # Começa quando o cartão aparece; páginas preparadas por baixo esperam.
-        box.unbind('<Map>')
-        box.job_valor = box.after(40, quadro)
+    def iniciar(atraso, ordem=0):
+        # Começa quando a página aparece; páginas preparadas por baixo esperam.
+        if atraso is None:
+            box.valor_exibido = valor
+            if box.winfo_exists():
+                box.itemconfigure('valor', text=valor)
+            return
+        box.job_valor = box.after(40 + round(atraso*1000), quadro)
 
     def parar(event=None):
         job = getattr(box, 'job_valor', None)
         if job:
             box.after_cancel(job)
-    box.bind('<Map>', iniciar)
+    palco(box).entrar(box, iniciar)
     box.bind('<Destroy>', parar, add='+')
 
 
 def detalhes_em_lista(parent, pares):
-    for rotulo, valor in pares:
+    for indice, (rotulo, valor) in enumerate(pares):
         linha = Frame(parent, padding=(0,9))
         linha.pack(fill='x')
-        texto(linha, rotulo, size=12).pack(side='left')
-        texto(linha, valor, size=12).pack(side='right')
-        tk.Frame(parent, height=1, bg=EDGE).pack(fill='x')
+        a = texto(linha, rotulo, size=12)
+        a.pack(side='left')
+        b = texto(linha, valor, size=12)
+        b.pack(side='right')
+        divisor = tk.Frame(parent, height=1, bg=EDGE)
+        divisor.pack(fill='x')
+        entrada_de_linha(linha, (a, b), (), indice, divisor=divisor)
+
+
+def entrada_de_linha(linha, textos, botoes, indice, divisor=None, passo=0.032):
+    """Cascata de cima para baixo: textos acendem, botões crescem em pop e o
+    divisor se desenha da esquerda para a direita."""
+    def iniciar(atraso, ordem):
+        if atraso is None:
+            return
+        espera = atraso + min(ordem, 16) * passo
+        surgir_texto(textos, atraso=espera, duracao=0.40, curva=ENTRADA)
+        for botao in botoes:
+            if botao.winfo_exists():
+                botao.surgir(espera + 0.06)
+        if divisor is not None and divisor.winfo_exists():
+            riscar(divisor, espera)
+    palco(linha).entrar(linha, iniciar)
+
+
+def riscar(divisor, atraso):
+    """O divisor acende do fundo até a cor da linha (só cor: nada se reorganiza)."""
+    cor = str(divisor.cget('bg'))
+    divisor.configure(bg=BG)
+
+    def quadro(t):
+        divisor.configure(bg=misturar(BG, cor, t) if t < 1 else cor)
+    tween(divisor, 0.5, quadro, PADRAO, atraso=atraso, imediato=False)
 
 
 def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
@@ -84,26 +119,55 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
     box.pack(fill='x', pady=(2, 16))
     box.valor_final = valor
     box.valor_exibido = valor
+    box.entrada = 0.0 if not getattr(box._root(), 'movimento_reduzido', False) else 1.0
+    box.tamanho = None
     contar_valor(box, rotulo, valor)
 
-    def desenhar(event):
-        w, h = event.width, event.height
+    def desenhar(event=None):
+        if event is not None:
+            box.tamanho = (event.width, event.height)
+        if not box.tamanho:
+            return
+        w, h = box.tamanho
+        e = box.entrada
         box.delete('all')
         r=14
         box.create_polygon(r,0,w-r,0,w,0,w,r,w,h-r,w,h,w-r,h,r,h,0,h,0,h-r,0,r,0,0,
                            smooth=True,splinesteps=20,fill=cor,outline='')
         mistura = '#' + ''.join(f'{round(int(cor[i:i+2], 16)*.82 + int(ink[i:i+2], 16)*.18):02x}' for i in (1, 3, 5))
-        for raio in range(45, min(w//3, 330), 14):
-            box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91, extent=88, style='arc', outline=mistura)
-        box.create_text(24, 21, text=rotulo, fill=ink, anchor='w', font=('Helvetica', 13))
-        box.create_text(22, 64, text=box.valor_exibido, fill=ink, anchor='w', font=('Georgia', 36), tags='valor')
+        # Entrada: os arcos se abrem um a um, como ondas saindo do canto.
+        raios = list(range(45, min(w//3, 330), 14))
+        for n, raio in enumerate(raios):
+            local = max(0.0, min(1.0, e * 1.8 - n * 0.045))
+            if local <= 0:
+                continue
+            extensao = 88 * quartica(local)
+            cor_arco = misturar(cor, mistura, min(1.0, local * 1.4))
+            box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91 + 88 - extensao,
+                           extent=extensao, style='arc', outline=cor_arco)
+        texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
+        box.create_text(24, 21, text=rotulo, fill=texto_cor, anchor='w', font=('Helvetica', 13))
+        box.create_text(22, 64, text=box.valor_exibido, fill=texto_cor, anchor='w', font=('Georgia', 36), tags='valor')
         if contexto:
-            box.create_text(24, 108, text=contexto, fill=ink, anchor='w', font=('Helvetica', 12))
+            box.create_text(24, 108, text=contexto, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
+                            anchor='w', font=('Helvetica', 12))
         if progresso is not None:
             box.create_line(24, 128, 224, 128, fill=mistura, width=4)
             if progresso:
-                box.create_line(24, 128, 24+200*min(1, progresso), 128, fill=ink, width=4)
+                barra = 200 * min(1, progresso) * quartica(max(0.0, min(1.0, e * 1.4 - .2)))
+                if barra > 0:
+                    box.create_line(24, 128, 24+barra, 128, fill=ink, width=4, capstyle='round')
     box.bind('<Configure>', desenhar)
+
+    def entrar(atraso, ordem=0):
+        def aplicar(t):
+            box.entrada = t
+            desenhar()
+        if atraso is None:
+            aplicar(1.0)
+            return
+        tween(box, 1.1, aplicar, lambda t: t, atraso=atraso)
+    palco(box).entrar(box, entrar)
 
 
 class Lista(Frame):
@@ -152,15 +216,22 @@ class Lista(Frame):
                 detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=BG,anchor='e')
                 detalhe.grid(row=0,column=coluna,rowspan=2,sticky='e',padx=4)
                 clicaveis.append(detalhe)
+        botoes = []
         if pagar:
-            Button(linha, 'Pagar', pagar, icon='check',width=80).grid(row=0, column=6, rowspan=2)
+            botao_pagar = Button(linha, 'Pagar', pagar, icon='check',width=80)
+            botao_pagar.grid(row=0, column=6, rowspan=2)
+            botoes.append(botao_pagar)
         linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=BG, hover_color=EDGE)
         linha.abrir.grid(row=0, column=7 if self.compras else 4, rowspan=2)
+        botoes.append(linha.abrir)
         for widget in clicaveis:
             widget.configure(cursor='hand2')
             widget.bind('<Button-1>', lambda event: abrir())
         realce_de_linha(linha, clicaveis)
-        tk.Frame(self, bg=EDGE, height=1).pack(fill='x')
+        divisor = tk.Frame(self, bg=EDGE, height=1)
+        divisor.pack(fill='x')
+        textos = [w for w in clicaveis if isinstance(w, tk.Label) and w is not marca]
+        entrada_de_linha(linha, textos, botoes, len(self.itens) - 1, divisor=divisor)
 
 
 def realce_de_linha(linha, fundos):
@@ -190,6 +261,9 @@ def realce_de_linha(linha, fundos):
         destino = [int(alvo[i:i+2], 16) for i in (1, 3, 5)]
         movimento.iniciar(lambda t: pintar('#'+''.join(
             f'{round(a+(b-a)*t):02x}' for a, b in zip(origem, destino))), 0.14 if ativo else 0.22)
+        # A seta de abrir anda um pouco para a direita, convidando ao clique.
+        if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
+            linha.abrir.empurrar(5 if ativo else 0)
 
     def entrou(event=None):
         animar(True)

@@ -25,7 +25,11 @@ from acentos import CampoCor, CORES
 from editorial_ui import Lista, destaque, detalhes_em_lista
 from cartoes import CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
-from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao
+from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
+from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, tween, reduzido
+
+# Ordem das seções no menu: define para que lado a página nova desliza.
+ORDEM_SECOES = {'inicio':0,'home':1,'compra':1,'parcela':1,'assinaturas':2,'assinatura':2}
 
 MESES = ('Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro')
 
@@ -65,11 +69,16 @@ class PaginaRolavel(tk.Frame):
 
 
 class TransicaoPagina(tk.Frame):
-    """Traço breve de navegação, sem cobrir o conteúdo."""
+    """Traço de carregamento: um brilho percorre a linha enquanto a página monta,
+    e ela se recolhe quando a nova tela aparece."""
+    LARGURA_BRILHO = 260
+
     def __init__(self,parent):
         super().__init__(parent,bg=BG,takefocus=False)
-        self.traco=tk.Frame(self,bg=PINK)
+        self.traco=tk.Canvas(self,bg=PINK,highlightthickness=0,bd=0,height=3)
         self.job=None
+        self.brilho=None
+        self.faixas=[]
         self.bind('<Destroy>',self.encerrar,add='+')
 
     def encerrar(self,event=None):
@@ -77,26 +86,68 @@ class TransicaoPagina(tk.Frame):
         if self.job is not None:
             self.after_cancel(self.job)
             self.job=None
+        self.parar_brilho()
         if event is None:
             self.place_forget()
+
+    def parar_brilho(self):
+        if self.brilho is not None:
+            self.brilho.cancelar()
+            self.brilho=None
+
+    def desenhar_brilho(self):
+        """Faixa em degradê (claro no meio) que desliza pela linha em loop."""
+        self.traco.delete('all')
+        self.faixas=[]
+        passos=26
+        largura=self.LARGURA_BRILHO/passos
+        for i in range(passos):
+            # Perfil em sino: transparente nas bordas, quase creme no centro.
+            d=abs(i-(passos-1)/2)/((passos-1)/2)
+            forca=(1-d*d)**2*0.75
+            self.faixas.append(self.traco.create_rectangle(i*largura,0,(i+1)*largura+1,3,
+                outline='',fill=misturar_cor(PINK,TEXT,forca)))
+
+    def iniciar_brilho(self):
+        self.parar_brilho()
+        if reduzido(self): return
+        self.desenhar_brilho()
+        posicao=[-self.LARGURA_BRILHO]
+        def volta():
+            if not self.winfo_exists() or not self.winfo_manager(): return
+            inicio=-self.LARGURA_BRILHO
+            fim=max(1,self.traco.winfo_width())
+            def quadro(t):
+                x=inicio+(fim-inicio)*t
+                self.traco.move('all',x-posicao[0],0)
+                posicao[0]=x
+            def recomecar():
+                self.traco.move('all',inicio-posicao[0],0)
+                posicao[0]=inicio
+                volta()
+            self.brilho=tween(self,0.9,quadro,PADRAO,ao_fim=recomecar)
+        volta()
 
     def cobrir(self):
         self.encerrar()
         self.traco.place(relwidth=1,relheight=1)
         self.place(relx=1,y=0,anchor='ne',relwidth=1,height=3)
         self.lift()
+        self.iniciar_brilho()
 
     def revelar(self):
         self.lift()
         inicio=time.perf_counter()
         def quadro():
             self.job=None
-            t=min(1,(time.perf_counter()-inicio)/0.15)
+            t=min(1,(time.perf_counter()-inicio)/0.22)
             if t>=1:
+                self.parar_brilho()
                 self.place_forget()
             else:
-                self.place_configure(relwidth=(1-t)**2)
-                self.job=self.after(15,quadro)
+                # Recolhe para a direita com desaceleração longa.
+                self.place_configure(relwidth=(1-t)**3)
+                self.job=self.after(8,quadro)
         quadro()
 
 
@@ -147,8 +198,12 @@ class Neblina:
             # Sem foco: o teclado continua na janela principal.
             janela.lift(self.area.winfo_toplevel())
 
-    def animar(self,destino,duracao,depois,app):
-        """Usa transicao_job do app, para uma navegação nova interromper o fade."""
+    def animar(self,destino,duracao,depois,app,quadro_extra=None):
+        """Usa transicao_job do app, para uma navegação nova interromper o fade.
+
+        quadro_extra(t) recebe o progresso bruto (0..1) do mesmo relógio: o
+        deslize da página nova anda exatamente junto com a névoa.
+        """
         origem=self.opacidade
         inicio=time.perf_counter()
         def quadro():
@@ -159,8 +214,10 @@ class Neblina:
             # Saída rápida e entrada que desacelera longamente.
             curva=t*t*(3-2*t) if destino>origem else 1-(1-t)**3
             self.definir(origem+(destino-origem)*curva)
+            if quadro_extra:
+                quadro_extra(t)
             if t<1:
-                app.transicao_job=app.janela.after(12,quadro)
+                app.transicao_job=app.janela.after(8,quadro)
             elif depois:
                 depois()
         quadro()
@@ -206,6 +263,8 @@ class Aplicativo:
         self.pagina=None
         vincular_rolagem(janela,self.rolar)
         self.inicio()
+        # A janela inteira acende ao abrir o app.
+        aparecer(janela,duracao=0.5)
 
     def criar_navegacao(self):
         self.sidebar=Frame(self.janela, padding=(28,6))
@@ -228,7 +287,7 @@ class Aplicativo:
         for key in (self.secao_selecionada,secao):
             if key is None: continue
             button=self.nav_buttons[key]
-            button.cores(PINK if key==secao else BG,TEXT,SURFACE)
+            button.cores(PINK if key==secao else BG,TEXT,SURFACE,animar=True)
         self.secao_selecionada=secao
 
     def rolar(self,event,*,pixels=None):
@@ -290,6 +349,7 @@ class Aplicativo:
         reutilizada=pagina is not None and pagina.versao==versao
         secao=rota[0] if isinstance(rota,tuple) else rota
         animar=anterior is not None and rota!=anterior.rota and not self.janela.movimento_reduzido
+        self.deslize=self.direcao(anterior.rota if anterior else None,rota) if animar else None
         if animar:
             self.atualizar_navegacao(rota)
             self.cortina.cobrir()
@@ -307,11 +367,26 @@ class Aplicativo:
         self.atualizar_navegacao(rota)
         self.preparando=pagina is not anterior
         if self.preparando:
+            # Listas montadas agora esperam a página aparecer para entrar em cascata.
+            palco(self.janela).ocultar(pagina)
             if anterior:
                 pagina.lower(anterior)
             pagina.place(x=0,y=0,relwidth=1,relheight=1)
             self.transicao_job=self.janela.after_idle(self.exibir_tela)
         return reutilizada
+
+    @staticmethod
+    def direcao(origem,destino):
+        """Deslocamento inicial da página nova: entrar num detalhe vem da direita,
+        voltar vem da esquerda; trocar de seção segue a ordem do menu."""
+        if origem is None: return (0,28)
+        prof=lambda r:1 if isinstance(r,tuple) else 0
+        secao=lambda r:r[0] if isinstance(r,tuple) else r
+        if prof(destino)!=prof(origem):
+            return (56 if prof(destino)>prof(origem) else -56,0)
+        a,b=ORDEM_SECOES.get(secao(origem),0),ORDEM_SECOES.get(secao(destino),0)
+        if a!=b: return (64 if b>a else -64,0)
+        return (0,28)
 
     def exibir_tela(self):
         self.transicao_job=None
@@ -335,6 +410,8 @@ class Aplicativo:
         if pagina is not self.pagina or not pagina.winfo_exists():
             return
         anterior=self.tela_visivel
+        # Uma página interrompida no meio do deslize volta ao lugar ao ser reusada.
+        pagina.canvas.coords(pagina.item,0,0)
         if self.cortina.winfo_manager():
             pagina.lower(self.cortina)
             self.cortina.revelar()
@@ -350,10 +427,26 @@ class Aplicativo:
         while len(self.cache_telas)>5:
             _,antiga=self.cache_telas.popitem(last=False)
             antiga.destroy()
+        deslize=getattr(self,'deslize',None)
+        self.deslize=None
         if self.neblina.opacidade>0:
             # Deixa o Tk pintar a nova página antes de começar a revelá-la.
             self.janela.update_idletasks()
-            self.neblina.animar(0,0.30,None,self)
+            # As listas começam a cascata enquanto a névoa ainda se dissolve.
+            palco(self.janela).revelar(pagina,atraso=0.05)
+            quadro=None
+            if deslize and deslize!=(0,0):
+                dx,dy=deslize
+                canvas,item=pagina.canvas,pagina.item
+                canvas.coords(item,dx,dy)
+                def quadro(t):
+                    if not canvas.winfo_exists(): return
+                    # Mola firme: chega com um assentamento quase imperceptível.
+                    resto=1-MOLA_FIRME(t)
+                    canvas.coords(item,round(dx*resto),round(dy*resto))
+            self.neblina.animar(0,0.42 if quadro else 0.30,None,self,quadro_extra=quadro)
+        else:
+            palco(self.janela).revelar(pagina,atraso=None if anterior is not None else 0.0)
 
     def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None,modo=None):
         topo=Frame(self.page);topo.pack(fill='x')
@@ -679,9 +772,8 @@ class Aplicativo:
         r=self.resumo_mes=mensal(self.banco,self.mes.year,self.mes.month)
         if (getattr(self,'mes_widgets',None) and self.mes_widgets[0].winfo_exists()
                 and self.mes_widgets[0].master.master == self.mensal_box):
-            self.mes_widgets[0].configure(text=f'{MESES[self.mes.month-1]} {self.mes.year}')
-            self.mes_widgets[1].configure(text=f'Previsto {moeda(r["total"])}     ·     Pago {moeda(r["pago"])}     ·     Falta {moeda(r["saldo"])}')
-            self.revelar_texto(self.mes_widgets)
+            self.revelar_texto(self.mes_widgets,(f'{MESES[self.mes.month-1]} {self.mes.year}',
+                f'Previsto {moeda(r["total"])}     ·     Pago {moeda(r["pago"])}     ·     Falta {moeda(r["saldo"])}'))
             return
         self.mensal_box.columnconfigure(0,weight=1)
         row=Frame(self.mensal_box);row.grid(row=0,column=0,sticky='w')
@@ -694,18 +786,29 @@ class Aplicativo:
         IconButton(acoes,'Sobre este mês',self.sobre_mes,'info').pack(side='left',padx=3)
         self.mes_widgets=(titulo,valores)
 
-    def revelar_texto(self,rotulos):
-        """O novo mês surge do fundo em vez de trocar de uma vez."""
+    def revelar_texto(self,rotulos,textos):
+        """Troca de mês: o texto atual se apaga no fundo, o novo acende no lugar.
+
+        Se o mês muda de novo no meio, a saída parte da cor atual, sem piscar.
+        """
         titulo=rotulos[0]
         if not hasattr(titulo,'movimento'):
             titulo.movimento=Animacao(titulo)
-        origem=[int(BG[i:i+2],16) for i in (1,3,5)]
-        destino=[int(TEXT[i:i+2],16) for i in (1,3,5)]
-        def pintar(t):
-            cor='#'+''.join(f'{round(a+(b-a)*t):02x}' for a,b in zip(origem,destino))
+        def cor_atual():
+            return str(titulo.cget('foreground'))
+        def pintar(cor):
             for rotulo in rotulos:
                 if rotulo.winfo_exists(): rotulo.configure(foreground=cor)
-        titulo.movimento.iniciar(pintar,0.24)
+        def trocar():
+            for rotulo,valor in zip(rotulos,textos):
+                if rotulo.winfo_exists(): rotulo.configure(text=valor)
+        if reduzido(titulo):
+            trocar();pintar(TEXT);return
+        origem=cor_atual() if cor_atual().startswith('#') else TEXT
+        def acender():
+            trocar()
+            titulo.movimento.iniciar(lambda t:pintar(misturar_cor(BG,TEXT,t)),0.26,curva=ENTRADA)
+        titulo.movimento.iniciar(lambda t:pintar(misturar_cor(origem,BG,t)),0.10,curva=SAIDA,ao_fim=acender)
 
     def sobre_mes(self):
         r=self.resumo_mes

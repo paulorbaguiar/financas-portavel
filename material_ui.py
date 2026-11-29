@@ -13,6 +13,8 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageTk, ImageOps, ImageChops
 
 from icones_ui import desenhar, icone_da_acao
+from movimento import (tween, cubica, Mola, ENTRADA, SAIDA, PADRAO, MOLA_FIRME, LONGO,
+                       misturar as misturar_cor, reduzido, palco, depois)
 
 # Paleta compartilhada: creme, tinta e acentos suaves.
 BG = '#222222'
@@ -33,45 +35,79 @@ NAV_TEXT = TEXT
 
 
 class Animacao:
-    """Um único relógio por efeito; retomar parte do estado atual, sem filas."""
+    """Um efeito por vez em um widget: retomar parte do estado atual, sem filas.
+
+    Os quadros vêm do relógio único da janela (movimento.py), então botões,
+    linhas e janelas que animam juntos avançam no mesmo instante.
+    """
     def __init__(self, widget):
         self.widget=widget
-        self.job=None
+        self.efeito=None
         widget.bind('<Destroy>',self.destruir,add='+')
+
+    @property
+    def job(self):
+        return self.efeito if self.efeito is not None and self.efeito.ativo else None
 
     def destruir(self,event):
         if event.widget==self.widget: self.cancelar()
 
     def cancelar(self):
-        if self.job:
-            self.widget.after_cancel(self.job)
-            self.job=None
+        if self.efeito is not None:
+            self.efeito.cancelar()
+            self.efeito=None
 
-    def iniciar(self,aplicar,duracao=0.12):
+    def iniciar(self,aplicar,duracao=0.12,curva=cubica,atraso=0.0,ao_fim=None):
         self.cancelar()
-        if getattr(self.widget._root(),'movimento_reduzido',False):
-            aplicar(1)
-            return
-        inicio=time.perf_counter()
-        def frame():
-            self.job=None
-            t=min(1,(time.perf_counter()-inicio)/duracao)
-            aplicar(1-(1-t)**3)
-            if t<1: self.job=self.widget.after(15,frame)
-        frame()
+        self.efeito=tween(self.widget,duracao,aplicar,curva,atraso=atraso,ao_fim=ao_fim)
 
 
-def aparecer(window):
-    """Opacidade da janela inteira: não recalcula layout a cada quadro."""
+def aparecer(window, subir=0, duracao=0.24, posicao=None):
+    """Opacidade da janela inteira e, opcionalmente, uma subida curta com mola.
+
+    posicao=(x,y) é onde a janela deve pousar; ela começa subir px abaixo.
+    Não recalcula layout a cada quadro: só alpha e posição da janela.
+    """
     movimento=getattr(window,'_aparecer',None)
     if movimento is None:
         movimento=window._aparecer=Animacao(window)
     try:
         window.attributes('-alpha',0.0)
-        movimento.iniciar(lambda t:window.attributes('-alpha',t),0.12)
     except tk.TclError:
         movimento.cancelar()
-        window.attributes('-alpha',1.0)
+        return
+    if not subir: posicao=None
+    def quadro(t):
+        try:
+            window.attributes('-alpha',min(1.0,ENTRADA(min(1.0,t*1.6))))
+            if posicao:
+                x,y=posicao
+                window.geometry(f'+{x}+{round(y+subir*(1-MOLA_FIRME(t)))}')
+        except tk.TclError:
+            movimento.cancelar()
+    movimento.iniciar(quadro,duracao,curva=lambda t:t)
+
+
+def sumir(window, ao_fim, descer=10, duracao=0.16):
+    """Saída: a janela desce um pouco enquanto some; ao_fim() destrói."""
+    movimento=getattr(window,'_aparecer',None)
+    if movimento is None:
+        movimento=window._aparecer=Animacao(window)
+    try:
+        alpha=float(window.attributes('-alpha'))
+        _,_,resto=window.geometry().partition('+')
+        x,_,y=resto.partition('+')
+        x,y=int(x),int(y)
+    except (ValueError,tk.TclError):
+        ao_fim();return
+    def quadro(t):
+        try:
+            window.attributes('-alpha',alpha*(1-t))
+            if descer:
+                window.geometry(f'+{x}+{round(y+descer*t)}')
+        except tk.TclError:
+            pass
+    movimento.iniciar(quadro,duracao,curva=SAIDA,ao_fim=ao_fim)
 
 
 class Combobox(ttk.Combobox):
@@ -333,6 +369,14 @@ class Button(tk.Canvas):
         self.pressed = self.mouse_focus = self.hover = False
         self.draw_state=None
         self.movimento=Animacao(self)
+        # Escala física: aproxima ao passar o mouse, afunda no clique e volta quicando.
+        self.escala_aplicada=1.0
+        self.mola=Mola(self,1.0,self._escalar,rigidez=520,atrito=26)
+        # Deslocamento horizontal do ícone/texto (a seta da linha "anda" no hover).
+        self.deslocamento_aplicado=0.0
+        self.mola_x=Mola(self,0.0,self._deslocar,rigidez=300,atrito=18)
+        self.duracao_cor=None
+        self.onda=None
         self.custom_fill=fill
         self.custom_hover=hover_color
         self.cor_atual=fill or (TEXT if primary else INSET)
@@ -364,12 +408,16 @@ class Button(tk.Canvas):
             pontos=(x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,
                     x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1)
             self.surface_item=self.create_polygon(pontos,smooth=True,splinesteps=24,
-                fill=self.cor_atual,outline=EDGE,width=1)
+                fill=self.cor_atual,outline=EDGE,width=1,tags='corpo')
             total = self.font.measure(self.label) + 28 if self.label else 20
             x = (w-total)/2
-            self.create_image(x+10,h/2,image=self.icon_image,tags='conteudo')
+            self.create_image(x+10,h/2,image=self.icon_image,tags=('conteudo','corpo'))
             if self.label:
-                self.create_text(x+28,h/2,anchor='w',text=self.label,font=self.font,fill=self.ink,tags='conteudo')
+                self.create_text(x+28,h/2,anchor='w',text=self.label,font=self.font,fill=self.ink,tags=('conteudo','corpo'))
+            self.escala_aplicada=1.0
+            self.deslocamento_aplicado=0.0
+            if self.mola.valor!=1.0: self._escalar(self.mola.valor)
+            if self.mola_x.valor: self._deslocar(self.mola_x.valor)
         alvo=('#dcd4c9' if self.hover or self.pressed else TEXT) if self.primary else (HOVER if self.hover or self.pressed else INSET)
         if self.custom_fill:
             alvo=(self.custom_hover or self.custom_fill) if self.hover or self.pressed else self.custom_fill
@@ -384,17 +432,75 @@ class Button(tk.Canvas):
             def pintar(t):
                 self.cor_atual='#'+''.join(f'{round(a+(b-a)*t):02x}' for a,b in zip(origem,destino))
                 self.itemconfigure(self.surface_item,fill=self.cor_atual)
-            if self.cor_atual!=alvo: self.movimento.iniciar(pintar,0.09)
+            duracao=self.duracao_cor or 0.09
+            self.duracao_cor=None
+            if self.cor_atual!=alvo: self.movimento.iniciar(pintar,duracao,curva=PADRAO if duracao>0.1 else cubica)
+
+    def _escalar(self, valor):
+        w,h=self.winfo_width(),self.winfo_height()
+        fator=valor/self.escala_aplicada
+        if abs(fator-1)>1e-5 and w>1:
+            self.scale('corpo',w/2,h/2,fator,fator)
+            self.escala_aplicada=valor
+
+    def _deslocar(self, valor):
+        delta=valor-self.deslocamento_aplicado
+        if abs(delta)>1e-3:
+            self.move('conteudo',delta,0)
+            self.deslocamento_aplicado=valor
+
+    def empurrar(self, dx):
+        """Leva ícone e texto até dx px para o lado, com mola."""
+        self.mola_x.ir(dx)
+
+    def surgir(self, atraso=0.0):
+        """Entrada em pop: nasce pequeno e cresce até o tamanho com um quique."""
+        if reduzido(self): return
+        self.mola.parar(0.2)
+        depois(self,atraso,lambda:self.mola.ir(self.escala_alvo(),rigidez=300,atrito=15))
+
+    def escala_alvo(self):
+        if self.pressed: return 0.94
+        return 1.03 if self.hover else 1.0
 
     def realcar(self, value):
         self.hover = value
         self.draw()
+        if not self.pressed:
+            self.mola.ir(self.escala_alvo(),rigidez=420,atrito=24)
 
-    def cores(self,fill,ink,hover_color):
+    def ondular(self, x, y):
+        """Onda de toque: nasce no clique e se espalha sem sair da pílula."""
+        if not hasattr(self,'surface_item') or reduzido(self): return
+        w,h=self.winfo_width(),self.winfo_height()
+        r=(h-8)/2
+        cx=max(4+r,min(w-4-r,x))
+        cy=h/2
+        if self.onda is not None:
+            self.onda[1].cancelar()
+            self.delete(self.onda[0])
+        item=self.create_oval(cx,cy,cx,cy,outline='',fill=self.cor_atual,tags='onda')
+        self.tag_raise(item,self.surface_item)
+        realce=BG if self.primary else TEXT
+        def quadro(t):
+            raio=r*0.98*t
+            self.coords(item,cx-raio,cy-raio,cx+raio,cy+raio)
+            self.itemconfigure(item,fill=misturar_cor(self.cor_atual,realce,0.28*(1-t)))
+        def fim():
+            if self.winfo_exists(): self.delete(item)
+            if self.onda and self.onda[0]==item: self.onda=None
+        self.onda=(item,tween(self,0.42,quadro,PADRAO,ao_fim=fim))
+
+    def cores(self,fill,ink,hover_color,animar=False):
         """Atualiza a seleção da navegação sem trocar seu componente."""
         self.movimento.cancelar()
         self.custom_fill,self.custom_hover=fill,hover_color
-        self.cor_atual,self.ink=fill,ink
+        if animar and hasattr(self,'surface_item') and not reduzido(self):
+            # A cor atravessa até a nova em vez de trocar de uma vez.
+            self.duracao_cor=0.32
+        else:
+            self.cor_atual=fill
+        self.ink=ink
         self.icon_image=ImageTk.PhotoImage(desenhar(self.icon,cor=ink),master=self)
         self.draw_state=None
         if hasattr(self,'surface_item'):del self.surface_item
@@ -404,21 +510,30 @@ class Button(tk.Canvas):
         self.mouse_focus = False
         self.pressed = False
         self.draw()
+        self.mola.ir(self.escala_alvo())
 
     def press(self, event):
         self.mouse_focus = True
         self.focus_set()
         self.pressed = True
         self.draw()
+        self.mola.ir(0.94,rigidez=700,atrito=30)
+        self.ondular(event.x,event.y)
 
     def release(self, event):
         pressed = self.pressed
         self.pressed = False
         self.draw()
+        # Solta com um pequeno quique: mola mais frouxa e um empurrão para cima.
+        self.mola.ir(self.escala_alvo(),rigidez=360,atrito=13,impulso=0.9 if pressed else 0)
         if pressed and 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height():
             self.invoke()
 
     def invoke(self, event=None):
+        if event is not None and getattr(event,'keysym','') in ('Return','space'):
+            # Pelo teclado também afunda e volta, para o clique ser sentido.
+            self.mola.ir(0.94,rigidez=900,atrito=30)
+            depois(self,0.07,lambda:self.mola.ir(self.escala_alvo(),rigidez=360,atrito=13))
         self.command()
         return 'break'
 
@@ -449,7 +564,8 @@ class IconButton(Button):
         limite=min(self.winfo_screenwidth(),self.winfo_toplevel().winfo_rootx()+self.winfo_toplevel().winfo_width()-12)
         x=max(0,min(self.winfo_rootx(),limite-self.dica.winfo_reqwidth()))
         y=min(self.winfo_rooty()+self.winfo_height()+4,self.winfo_screenheight()-self.dica.winfo_reqheight())
-        self.dica.geometry(f'+{x}+{y}')
+        self.dica.geometry(f'{self.dica.winfo_reqwidth()}x{self.dica.winfo_reqheight()}+{x}+{y}')
+        aparecer(self.dica,subir=6,duracao=0.22,posicao=(x,y))
         self.dica.deiconify()
 
     def fechar_dica(self,event=None):
@@ -586,6 +702,7 @@ class Popup(tk.Toplevel):
         self.transient(parent)
         self.bind('<Map>',lambda e: barra_escura(self) if e.widget==self else None,add='+')
         self.ao_fechar=ao_fechar
+        self.fechando=False
         self.anterior=parent.focus_get()
         width=min(840,self.winfo_screenwidth()-80)
         self.initial_width=width
@@ -627,7 +744,8 @@ class Popup(tk.Toplevel):
         x=max(0,min(parent.winfo_rootx()+(parent.winfo_width()-width)//2,self.winfo_screenwidth()-width))
         y=max(0,min(parent.winfo_rooty()+(parent.winfo_height()-height)//2,self.winfo_screenheight()-height-40))
         self.geometry(f'{width}x{height}+{x}+{y}')
-        aparecer(self)
+        # Sobe 18 px com uma mola firme enquanto aparece.
+        aparecer(self,subir=18,duracao=LONGO,posicao=(x,y))
         self.deiconify();barra_escura(self)
         self.grab_set()
 
@@ -637,15 +755,31 @@ class Popup(tk.Toplevel):
         return 'break'
 
     def cancelar(self):
+        if self.fechando: return
         if self.ao_fechar: self.ao_fechar()
         self.fechar()
 
+    def winfo_exists(self):
+        # Durante a saída animada a janela ainda existe para o Tk, mas para o app
+        # ela já fechou: um novo aviso não deve usá-la como janela-mãe.
+        return 0 if self.fechando else super().winfo_exists()
+
     def fechar(self):
+        if self.fechando: return
         if self.exibir_job:
             self.after_cancel(self.exibir_job)
             self.exibir_job=None
-        self.grab_release();self.destroy()
+        self.fechando=True
+        self.grab_release()
         if self.anterior and self.anterior.winfo_exists(): self.anterior.focus_set()
+        visivel=self.state()!='withdrawn'
+        def destruir():
+            try: tk.Toplevel.destroy(self)
+            except tk.TclError: pass
+        if visivel and not reduzido(self):
+            sumir(self,destruir)
+        else:
+            destruir()
 
 
 class Scrollbar(tk.Canvas):
@@ -655,6 +789,8 @@ class Scrollbar(tk.Canvas):
         super().__init__(parent,bg=fundo(parent),highlightthickness=0,bd=0,takefocus=True,
                          **({'width':14} if self.vertical else {'height':14}))
         self.command=command;self.first=0.;self.last=1.;self.drag=None;self.hover=False
+        # O indicador engrossa e clareia ao ser tocado, com transição curta.
+        self.espessura=6.0;self.cor_indicador=EDGE;self.movimento=Animacao(self)
         self.bind('<Configure>',self.draw)
         self.bind('<Enter>',lambda e:self.realcar(True));self.bind('<Leave>',lambda e:self.realcar(False))
         self.bind('<FocusIn>',self.draw);self.bind('<FocusOut>',self.draw)
@@ -686,13 +822,25 @@ class Scrollbar(tk.Canvas):
             self.itemconfigure('indicador',state='hidden')
             return
         start,size,_,_=self.geometry_thumb()
-        color=MUTED if self.hover or self.drag or self.focus_get()==self else EDGE
-        coords=(7,start+3,7,start+size-3) if self.vertical else (start+3,7,start+size-3,7)
+        ativo=self.hover or self.drag or self.focus_get()==self
+        alvo_cor=MUTED if ativo else EDGE
+        alvo_espessura=9.0 if ativo else 6.0
+        meio=7
+        coords=(meio,start+3,meio,start+size-3) if self.vertical else (start+3,meio,start+size-3,meio)
         if not hasattr(self,'indicador'):
-            self.indicador=self.create_line(*coords,fill=color,width=6,capstyle='round',tags='indicador')
+            self.indicador=self.create_line(*coords,fill=self.cor_indicador,width=self.espessura,capstyle='round',tags='indicador')
         else:
             self.coords(self.indicador,*coords)
-            self.itemconfigure(self.indicador,fill=color,state='normal')
+            self.itemconfigure(self.indicador,state='normal')
+        if (alvo_cor,alvo_espessura)!=getattr(self,'alvo_visual',None):
+            self.alvo_visual=(alvo_cor,alvo_espessura)
+            cor0,esp0=self.cor_indicador,self.espessura
+            def quadro(t):
+                self.cor_indicador=misturar_cor(cor0,alvo_cor,t)
+                self.espessura=esp0+(alvo_espessura-esp0)*t
+                if self.winfo_exists():
+                    self.itemconfigure(self.indicador,fill=self.cor_indicador,width=self.espessura)
+            self.movimento.iniciar(quadro,0.18,curva=PADRAO)
 
     def realcar(self,value):self.hover=value;self.draw()
     def press(self,event):

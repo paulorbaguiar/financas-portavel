@@ -7,6 +7,7 @@ from material_ui import (
     HOVER, EDGE, fundo, vincular_rolagem,
 )
 from modelo import moeda, situacao
+from movimento import palco, tween, misturar, ENTRADA
 
 
 def cantos(x1, y1, x2, y2, raio):
@@ -94,6 +95,26 @@ class TabelaParcelas(Frame):
         self.corpo.bind('<Configure>', self.desenhar)
         vincular_rolagem(self.corpo, self.rolagem.roda)
         vincular_rolagem(self.cabecalho, self.rolagem.roda)
+        palco(self).entrar(self, self.entrar)
+
+    def entrar(self, atraso, ordem=0):
+        """As linhas acendem em cascata e os botões crescem em pop, uma a uma."""
+        if atraso is None:
+            return
+        fundo_corpo = self.corpo.cget('bg')
+        for i, (_, textos) in enumerate(self.linhas):
+            espera = atraso + min(i, 12) * 0.04
+            finais = [(item, self.corpo.itemcget(item, 'fill')) for item in textos]
+            for item, _ in finais:
+                self.corpo.itemconfigure(item, fill=fundo_corpo)
+
+            def aplicar(t, finais=finais):
+                for item, final in finais:
+                    self.corpo.itemconfigure(item, fill=misturar(fundo_corpo, final, t) if t < 1 else final)
+            tween(self.corpo, 0.40, aplicar, ENTRADA, atraso=espera, imediato=False)
+            botao = self.botoes[i]
+            if hasattr(botao, 'surgir'):
+                botao.surgir(espera + 0.05)
 
     @staticmethod
     def data(valor):
