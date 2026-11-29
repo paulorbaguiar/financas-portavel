@@ -5,6 +5,7 @@ from datetime import date
 import re
 from modelo import dinheiro
 from imagens import preparar_imagem
+from cartoes import ler_cartao
 
 PERIODOS = {'Mensal': 1, 'Trimestral': 3, 'Semestral': 6, 'Anual': 12}
 
@@ -51,6 +52,8 @@ class Assinaturas:
                 conexao.execute("ALTER TABLE assinaturas ADD COLUMN accent TEXT NOT NULL DEFAULT 'Branco'")
             if 'imagem' not in {r['name'] for r in conexao.execute('PRAGMA table_info(assinaturas)')}:
                 conexao.execute('ALTER TABLE assinaturas ADD COLUMN imagem BLOB')
+            if 'cartao_id' not in {r['name'] for r in conexao.execute('PRAGMA table_info(assinaturas)')}:
+                conexao.execute('ALTER TABLE assinaturas ADD COLUMN cartao_id INTEGER REFERENCES cartoes(id) ON DELETE SET NULL')
 
     def listar(self):
         return self.conexao.execute('SELECT * FROM assinaturas ORDER BY ativa DESC, nome COLLATE NOCASE, id').fetchall()
@@ -92,6 +95,7 @@ class Assinaturas:
         if len(descricao) > 2000 or len(prioridade) > 100:
             raise ValueError('Use até 2000 caracteres na descrição e 100 na prioridade.')
         valores = (nome, valor, tipo, dia, inicio, descricao, prioridade)
+        cartao = ler_cartao(self.conexao, campos.get('cartao'))
         with self.conexao:
             if identificador is None:
                 identificador = self.conexao.execute('INSERT INTO assinaturas (nome,valor,tipo,dia,inicio,descricao,prioridade) VALUES (?,?,?,?,?,?,?)', valores).lastrowid
@@ -102,6 +106,8 @@ class Assinaturas:
                 self.conexao.execute('UPDATE assinaturas SET accent=? WHERE id=?',(accent,identificador))
             if 'imagem' in campos:
                 self.conexao.execute('UPDATE assinaturas SET imagem=? WHERE id=?',(imagem,identificador))
+            if 'cartao' in campos:
+                self.conexao.execute('UPDATE assinaturas SET cartao_id=? WHERE id=?',(cartao,identificador))
         return identificador
 
     def definir_ativa(self, identificador, ativa):
