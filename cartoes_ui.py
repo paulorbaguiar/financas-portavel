@@ -1,0 +1,844 @@
+"""Modo cartão: carrossel de cartões planos e itens que descem em cascata do cartão ativo.
+
+Tudo é desenhado em um único Canvas e redesenhado a cada quadro enquanto há
+movimento; parado, o carrossel não consome nada. As posições vêm do tempo
+decorrido, então quadros atrasados não deixam a animação mais lenta.
+"""
+import time
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+from PIL import ImageTk
+
+from acentos import tinta
+from cartoes import CORES_CARTAO
+from editorial_ui import misturar
+from icones_compras import foto
+from icones_ui import desenhar
+from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo
+
+SEM_CARTAO = '#5b5852'
+SOMBRA = '#161615'
+FONTE = 'Helvetica'
+
+
+def limitar(valor, minimo=0.0, maximo=1.0):
+    return max(minimo, min(maximo, valor))
+
+
+def suave(t):
+    return 1 - (1 - t) ** 3
+
+
+def elastico(t, folga=1.70158):
+    """Passa um pouco do destino e volta: o leve bounce do carrossel."""
+    t -= 1
+    return 1 + (folga + 1) * t ** 3 + folga * t ** 2
+
+
+def retangulo(canvas, x1, y1, x2, y2, raio, **opcoes):
+    raio = max(1, min(raio, (x2 - x1) / 2, (y2 - y1) / 2))
+    pontos = (x1+raio, y1, x2-raio, y1, x2, y1, x2, y1+raio, x2, y2-raio, x2, y2,
+              x2-raio, y2, x1+raio, y2, x1, y2, x1, y2-raio, x1, y1+raio, x1, y1)
+    return canvas.create_polygon(pontos, smooth=True, splinesteps=10, **opcoes)
+
+
+def cor_do_grupo(grupo):
+    return grupo.get('cor') or SEM_CARTAO
+
+
+def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
+    """Cartão de crédito plano: faixas geométricas, chip, aproximação e nome."""
+    altura = largura / 1.586
+    x1, y1, x2, y2 = cx - largura/2, cy - altura/2, cx + largura/2, cy + altura/2
+    k = largura / 300
+    raio = largura * .075
+    tom = (lambda cor: misturar(cor, BG, apagar)) if apagar > 0 else (lambda cor: cor)
+    px = lambda tamanho: -max(6, round(tamanho * k))
+    if grupo['tipo'] == 'novo':
+        borda = misturar(MUTED, SURFACE, .35 - .35*destaque)
+        retangulo(canvas, x1, y1, x2, y2, raio, fill=tom(SURFACE), outline=tom(borda), width=max(1, 1.6*k))
+        s, espessura, meio = 15*k, max(1.5, 2.6*k), cy - altura*.09
+        canvas.create_line(cx-s, meio, cx+s, meio, fill=tom(TEXT), width=espessura, capstyle='round')
+        canvas.create_line(cx, meio-s, cx, meio+s, fill=tom(TEXT), width=espessura, capstyle='round')
+        canvas.create_text(cx, cy + altura*.2, text='Novo cartão', fill=tom(MUTED), font=(FONTE, px(15), 'bold'))
+        return
+    base = cor_do_grupo(grupo)
+    tinta_cartao = tinta(base)
+    retangulo(canvas, x1, y1, x2, y2, raio, fill=tom(base), outline='')
+    claro = misturar(base, '#ffffff', .20)
+    escuro = misturar(base, tinta_cartao, .07)
+    canvas.create_polygon(x2 - largura*.50, y1, x2 - raio, y1, x2, y1 + raio, x2, y1 + altura*.66,
+                          fill=tom(claro), outline='')
+    canvas.create_polygon(x1, y2 - altura*.46, x1 + largura*.64, y2, x1 + raio, y2, x1, y2 - raio,
+                          fill=tom(escuro), outline='')
+    # Chip e símbolo de aproximação.
+    chip = misturar(base, '#fff1cf', .55)
+    cx1, cy1 = x1 + largura*.085, y1 + altura*.37
+    cx2, cy2 = cx1 + largura*.135, cy1 + altura*.165
+    retangulo(canvas, cx1, cy1, cx2, cy2, 5*k, fill=tom(chip), outline='')
+    linha_chip = tom(misturar(chip, tinta_cartao, .22))
+    canvas.create_line(cx1, (cy1+cy2)/2, cx2, (cy1+cy2)/2, fill=linha_chip, width=max(1, k))
+    canvas.create_line((cx1+cx2)/2, cy1, (cx1+cx2)/2, cy2, fill=linha_chip, width=max(1, k))
+    onda = tom(misturar(base, tinta_cartao, .38))
+    ox, oy = cx2 + largura*.05, (cy1+cy2)/2
+    for i, r in enumerate((6, 11, 16)):
+        r *= k
+        canvas.create_arc(ox - r, oy - r, ox + r, oy + r, start=-38, extent=76, style='arc',
+                          outline=onda, width=max(1, 1.6*k))
+    if largura < 120:
+        return
+    secundaria = tom(misturar(tinta_cartao, base, .28))
+    canvas.create_text(x1 + largura*.085, y1 + altura*.17, text=grupo.get('resumo', ''), anchor='w',
+                       fill=secundaria, font=(FONTE, px(12)))
+    canvas.create_text(x2 - largura*.085, y1 + altura*.17, text='finanças.', anchor='e',
+                       fill=tom(tinta_cartao), font=('Georgia', px(15), 'italic'))
+    canvas.create_text(x1 + largura*.085, y2 - altura*.17, text=grupo['nome'], anchor='w',
+                       fill=tom(tinta_cartao), font=(FONTE, px(19), 'bold'))
+    if grupo.get('valor'):
+        canvas.create_text(x2 - largura*.085, y2 - altura*.29, text=grupo.get('valor_rotulo', ''), anchor='e',
+                           fill=secundaria, font=(FONTE, px(10)))
+        canvas.create_text(x2 - largura*.085, y2 - altura*.17, text=grupo['valor'], anchor='e',
+                           fill=tom(tinta_cartao), font=(FONTE, px(14), 'bold'))
+
+
+class Carrossel(tk.Canvas):
+    """Cartões na horizontal; o do meio é o ativo e libera seus itens em cascata."""
+    LINHA = 62
+    ESPACO = 8
+    TOPO = 34
+
+    def __init__(self, parent, grupos, *, ativo=None, ao_mudar=None, abrir_cartao=None,
+                 pronto=None, vazio='Nenhum item neste cartão'):
+        super().__init__(parent, bg=BG, highlightthickness=0, bd=0, takefocus=True, height=320)
+        self.grupos = grupos
+        self.ao_mudar = ao_mudar
+        self.abrir_cartao = abrir_cartao
+        self.pronto = pronto
+        self.vazio = vazio
+        chaves = [g['chave'] for g in grupos]
+        self.indice = chaves.index(ativo) if ativo in chaves else 0
+        self.pos = self.pos_origem = float(self.indice)
+        self.pos_t0 = None
+        self.entrada_t0 = None
+        self.linhas = []
+        self.realce = {}
+        self.sobre = None
+        self.arraste = None
+        self.acumulado = 0.0
+        self.ultimo_passo = 0.0
+        self.job = None
+        self.esperando = None
+        self.altura = 0
+        self.alvos = []
+        self.fonte_titulo = tkfont.Font(self, family=FONTE, size=-15, weight='bold')
+        self.fonte_nota = tkfont.Font(self, family=FONTE, size=-12)
+        self.cortes = {}
+        self.reduzido = getattr(self._root(), 'movimento_reduzido', False)
+        self.bind('<Configure>', lambda e: self.animar())
+        self.bind('<Map>', self.ao_mapear, add='+')
+        self.bind('<Destroy>', self.encerrar, add='+')
+        self.bind('<Motion>', self.mover)
+        self.bind('<Leave>', lambda e: self.definir_sobre(None))
+        self.bind('<ButtonPress-1>', self.pressionar)
+        self.bind('<B1-Motion>', self.arrastar)
+        self.bind('<ButtonRelease-1>', self.soltar)
+        self.bind('<Left>', lambda e: self.ir_para(self.indice - 1))
+        self.bind('<Right>', lambda e: self.ir_para(self.indice + 1))
+        self.bind('<Return>', lambda e: self.acionar(self.indice))
+        self.bind('<Shift-MouseWheel>', self.roda_horizontal)
+        if self.tk.call('info', 'commands', '::tk::PreciseScrollDeltas'):
+            self.bind('<TouchpadScroll>', self.gesto)
+        self.preparar_linhas(None)
+        self.ajustar_altura()
+
+    # ---- tempo -------------------------------------------------------
+    def progresso(self, inicio, duracao, atraso=0.0, agora=None):
+        if self.reduzido:
+            return 1.0
+        if inicio is None:
+            return 0.0
+        agora = time.perf_counter() if agora is None else agora
+        return limitar((agora - inicio - atraso) / duracao)
+
+    def ao_mapear(self, event=None):
+        if self.entrada_t0 is not None or self.esperando:
+            return
+        limite = time.perf_counter() + 1.5
+
+        def conferir():
+            self.esperando = None
+            if not self.winfo_exists():
+                return
+            # Entre telas a página nasce por baixo; os cartões esperam ficar visíveis.
+            if self.pronto and not self.pronto() and time.perf_counter() < limite:
+                self.esperando = self.after(30, conferir)
+                return
+            self.iniciar_entrada()
+        self.esperando = self.after(20, conferir)
+
+    def iniciar_entrada(self):
+        agora = time.perf_counter()
+        self.entrada_t0 = agora
+        for linha in self.linhas:
+            linha['t0'] = agora + .42
+        self.animar()
+
+    def encerrar(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        for job in (self.job, self.esperando):
+            if job:
+                self.after_cancel(job)
+        self.job = self.esperando = None
+
+    def animar(self):
+        if self.job is None and self.winfo_exists():
+            self.job = self.after(1, self.quadro)
+
+    def quadro(self):
+        self.job = None
+        if not self.winfo_exists():
+            return
+        if self.desenhar():
+            self.job = self.after(15, self.quadro)
+
+    # ---- geometria ---------------------------------------------------
+    def medidas(self):
+        largura = max(320, self.winfo_width())
+        cartao = min(340, max(230, largura * .32))
+        altura = cartao / 1.586
+        return largura, cartao, altura, cartao * .9
+
+    def faixa(self):
+        _, _, altura, _ = self.medidas()
+        centro = self.TOPO + altura/2
+        pontos = self.TOPO + altura + 30
+        return centro, pontos, pontos + 30
+
+    def ajustar_altura(self):
+        _, _, inicio = self.faixa()
+        visiveis = [l for l in self.linhas if l['saida'] is None]
+        quantidade = max([1, len(visiveis)] + [l['j'] + 1 for l in self.linhas])
+        altura = round(inicio + quantidade * (self.LINHA + self.ESPACO) + 20)
+        if altura != self.altura:
+            self.altura = altura
+            self.configure(height=altura)
+
+    def escala(self, distancia):
+        d = abs(distancia)
+        return 1 - .2 * min(1, d) - .08 * limitar(d - 1)
+
+    # ---- cascata -----------------------------------------------------
+    def preparar_linhas(self, inicio):
+        grupo = self.grupos[self.indice] if self.grupos else None
+        itens = grupo['itens'] if grupo else []
+        if grupo and not itens:
+            texto_vazio = 'Clique no cartão para cadastrar um novo' if grupo['tipo'] == 'novo' else self.vazio
+            itens = [dict(vazio=True, titulo=texto_vazio)]
+        for j, item in enumerate(itens):
+            self.linhas.append(dict(item=item, j=j, t0=inicio, saida=None, cor=cor_do_grupo(grupo)))
+
+    def trocar_linhas(self):
+        agora = time.perf_counter()
+        havia = False
+        for linha in self.linhas:
+            if linha['saida'] is None:
+                linha['saida'] = agora
+                havia = True
+        self.realce.clear()
+        self.preparar_linhas(agora + (.16 if havia else .05))
+        self.ajustar_altura()
+
+    def ir_para(self, indice, contar=True):
+        if not self.grupos:
+            return 'break'
+        indice = max(0, min(len(self.grupos) - 1, indice))
+        self.pos_origem = self.pos
+        self.pos_t0 = time.perf_counter()
+        if indice != self.indice:
+            self.indice = indice
+            self.trocar_linhas()
+            if self.ao_mudar:
+                self.ao_mudar(self.grupos[indice]['chave'])
+        self.animar()
+        return 'break'
+
+    def acionar(self, indice):
+        grupo = self.grupos[indice] if 0 <= indice < len(self.grupos) else None
+        if grupo and grupo['tipo'] in ('cartao', 'novo') and self.abrir_cartao:
+            self.abrir_cartao(grupo)
+        return 'break'
+
+    # ---- desenho -----------------------------------------------------
+    def cortar(self, texto_linha, fonte, limite):
+        chave = (texto_linha, str(fonte), int(limite))
+        if chave not in self.cortes:
+            resultado = texto_linha
+            if fonte.measure(resultado) > limite:
+                while resultado and fonte.measure(resultado + '…') > limite:
+                    resultado = resultado[:-1]
+                resultado = resultado.rstrip() + '…'
+            if len(self.cortes) > 600:
+                self.cortes.clear()
+            self.cortes[chave] = resultado
+        return self.cortes[chave]
+
+    def desenhar(self):
+        agora = time.perf_counter()
+        self.delete('all')
+        self.alvos = []
+        largura, cartao, altura_cartao, passo = self.medidas()
+        centro_y, pontos_y, inicio_linhas = self.faixa()
+        meio = largura / 2
+        movendo = False
+
+        if self.pos_t0 is not None and self.arraste is None:
+            t = self.progresso(self.pos_t0, .55, agora=agora)
+            self.pos = self.pos_origem + (self.indice - self.pos_origem) * elastico(t, 1.25)
+            if t >= 1:
+                self.pos = float(self.indice)
+                self.pos_t0 = None
+            else:
+                movendo = True
+
+        # 1. Itens do cartão ativo: saem de trás dele e descem em cascata.
+        largura_linha = min(largura - 48, 820)
+        x_linha = (largura - largura_linha) / 2
+        restantes = []
+        for linha in reversed(self.linhas):
+            j = linha['j']
+            alvo_y = inicio_linhas + j * (self.LINHA + self.ESPACO)
+            if linha['saida'] is not None:
+                t = self.progresso(linha['saida'], .2, agora=agora)
+                if t >= 1:
+                    continue
+                movendo = True
+                y = alvo_y - 16 * suave(t)
+                apagar = suave(t)
+                w = largura_linha
+            else:
+                atraso = min(j, 14) * .05 + max(0, j - 14) * .012
+                t = self.progresso(linha['t0'], .55, atraso, agora)
+                if t < 1:
+                    movendo = True
+                if t <= 0:
+                    restantes.append(linha)
+                    continue
+                origem_y = centro_y + altura_cartao/2 - self.LINHA
+                y = origem_y + (alvo_y - origem_y) * elastico(t, .9)
+                apagar = 1 - suave(limitar(t * 1.35))
+                w = cartao * .86 + (largura_linha - cartao * .86) * suave(t)
+            restantes.append(linha)
+            x1 = meio - w/2 if w < largura_linha else x_linha
+            self.desenhar_linha(linha, x1, y, x1 + w, apagar, agora)
+            if linha['saida'] is None and apagar < .5 and not linha['item'].get('vazio'):
+                self.alvos.append(('linha', (x1, y, x1 + w, y + self.LINHA), linha))
+        self.linhas = restantes[::-1]
+        if not movendo:
+            self.ajustar_altura()
+
+        # Fio que liga o cartão ativo aos itens.
+        ativos = [l for l in self.linhas if l['saida'] is None]
+        if ativos and self.grupos:
+            t = self.progresso(ativos[0]['t0'], .45, agora=agora)
+            if t > 0:
+                topo = pontos_y + 12 if len(self.grupos) > 1 else centro_y + altura_cartao/2
+                fim = topo + (inicio_linhas - topo) * suave(t)
+                self.create_line(meio, topo, meio, fim, width=2,
+                                 fill=misturar(ativos[0]['cor'], BG, .45 + .55 * (1 - t)))
+
+        # 2. Indicadores: o do cartão ativo se alonga conforme ele chega ao centro.
+        aparecer = self.progresso(self.entrada_t0, .5, .3, agora)
+        if len(self.grupos) > 1 and aparecer > 0:
+            larguras = [8 + 20 * max(0, 1 - abs(i - self.pos)) for i in range(len(self.grupos))]
+            total = sum(larguras) + 8 * (len(larguras) - 1)
+            x = meio - total/2
+            for i, wd in enumerate(larguras):
+                proximidade = max(0, 1 - abs(i - self.pos))
+                cor = misturar(misturar(MUTED, EDGE, .55), cor_do_grupo(self.grupos[i]), proximidade)
+                cor = misturar(cor, BG, 1 - aparecer)
+                retangulo(self, x, pontos_y - 4, x + wd, pontos_y + 4, 4, fill=cor, outline='')
+                self.alvos.append(('ponto', (x - 4, pontos_y - 10, x + wd + 4, pontos_y + 10), i))
+                x += wd + 8
+
+        # 3. Cartões: a entrada faz cada um subir como bolha, com um leve bounce.
+        ordem = sorted(range(len(self.grupos)), key=lambda i: -abs(i - self.pos))
+        for i in ordem:
+            grupo = self.grupos[i]
+            d = i - self.pos
+            if abs(d) > 3.2:
+                continue
+            s = self.escala(d)
+            atraso = abs(i - self.indice) * .085
+            t = self.progresso(self.entrada_t0, .78, atraso, agora)
+            if t < 1:
+                movendo = True
+            p = elastico(t, 2.1) if t > 0 else 0
+            subida = (1 - p) * 150
+            s *= .55 + .45 * p
+            apagar = 1 - suave(limitar(t * 1.7))
+            apagar = 1 - (1 - apagar) * (1 - .5 * min(1, abs(d)))
+            if apagar >= .995:
+                continue
+            chave_realce = ('cartao', i)
+            erguer = self.realce.get(chave_realce, 0.0)
+            w = cartao * s
+            cx = meio + d * passo + (passo * .06 * (1 if d > 0 else -1) * limitar(abs(d) - 1))
+            cy = centro_y + subida + (1 - s) * 18 - 6 * erguer
+            if cx + w/2 < -20 or cx - w/2 > largura + 20:
+                continue
+            if 0 < t < 1:
+                self.bolhas(cx, centro_y + altura_cartao/2, w, cor_do_grupo(grupo), t)
+            sombra = misturar(SOMBRA, BG, max(apagar, .25 + .4 * min(1, abs(d))))
+            self.create_oval(cx - w*.42, cy + w/1.586/2 - 4 + 6*erguer, cx + w*.42,
+                             cy + w/1.586/2 + 12 + 4*erguer, fill=sombra, outline='')
+            desenhar_cartao(self, cx, cy, w, grupo, apagar, erguer)
+            h = w / 1.586
+            self.alvos.append(('cartao', (cx - w/2, cy - h/2, cx + w/2, cy + h/2), i))
+
+        # Setas laterais para quem prefere clicar.
+        for direcao, existe in ((-1, self.indice > 0), (1, self.indice < len(self.grupos) - 1)):
+            if not existe:
+                continue
+            aparecer = self.progresso(self.entrada_t0, .4, .45, agora)
+            if aparecer <= 0:
+                continue
+            x = 30 if direcao < 0 else largura - 30
+            acesa = self.realce.get(('seta', direcao), 0.0)
+            fundo_seta = misturar(misturar(SURFACE, EDGE, acesa), BG, 1 - aparecer)
+            self.create_oval(x - 19, centro_y - 19, x + 19, centro_y + 19, fill=fundo_seta, outline='')
+            tinta_seta = misturar(TEXT, BG, 1 - aparecer)
+            self.create_line(x + 4*direcao*-1, centro_y - 7, x + 4*direcao, centro_y, x + 4*direcao*-1, centro_y + 7,
+                             fill=tinta_seta, width=2, capstyle='round', joinstyle='round')
+            self.alvos.append(('seta', (x - 22, centro_y - 22, x + 22, centro_y + 22), direcao))
+
+        # Realce suave (linhas, cartão ativo e setas) seguindo o ponteiro.
+        for chave in set(self.realce) | ({self.sobre} if self.sobre else set()):
+            alvo = 1.0 if chave == self.sobre else 0.0
+            atual = self.realce.get(chave, 0.0)
+            novo = alvo if self.reduzido else atual + (alvo - atual) * .28
+            if abs(novo - alvo) < .02:
+                novo = alvo
+            else:
+                movendo = True
+            if novo == 0.0:
+                self.realce.pop(chave, None)
+            else:
+                self.realce[chave] = novo
+        return movendo
+
+    def bolhas(self, cx, base, largura, cor, t):
+        for deslocamento, raio, fase in ((-.3, 7, 0), (.06, 4.5, .12), (.3, 9, .05), (-.08, 5.5, .22)):
+            u = limitar((t - fase) / .8)
+            if u <= 0 or u >= 1:
+                continue
+            y = base + 40 - u * largura * 1.05
+            x = cx + deslocamento * largura + 6 * (u - .5) * (1 if deslocamento > 0 else -1)
+            r = raio * (largura / 300) * (.6 + .6 * u)
+            self.create_oval(x - r, y - r, x + r, y + r, outline=misturar(cor, BG, .2 + .8 * u), width=2)
+
+    def desenhar_linha(self, linha, x1, y, x2, apagar, agora):
+        item, cor = linha['item'], linha['cor']
+        tom = lambda c: misturar(c, BG, apagar) if apagar > 0 else c
+        if item.get('vazio'):
+            self.create_text((x1 + x2)/2, y + self.LINHA/2, text=item['titulo'], fill=tom(MUTED),
+                             font=(FONTE, -14))
+            return
+        acesa = self.realce.get(('linha', id(linha)), 0.0)
+        fundo_linha = misturar(cor, BG, .86 - .08 * acesa)
+        retangulo(self, x1, y, x2, y + self.LINHA, 16, fill=tom(fundo_linha), outline='')
+        meio = y + self.LINHA/2
+        self.create_oval(x1 + 14, meio - 17, x1 + 48, meio + 17, fill=tom(cor), outline='')
+        if apagar < .3:
+            if 'imagem' not in linha:
+                linha['imagem'] = foto(self, item.get('icone', ''), 20, tinta(cor))
+            self.create_image(x1 + 31, meio, image=linha['imagem'])
+        largura = x2 - x1
+        espaco_texto = max(60, largura - 64 - 210)
+        self.create_text(x1 + 62, meio - 9, anchor='w', fill=tom(TEXT), font=self.fonte_titulo,
+                         text=self.cortar(item['titulo'], self.fonte_titulo, espaco_texto))
+        self.create_text(x1 + 62, meio + 11, anchor='w', fill=tom(MUTED), font=self.fonte_nota,
+                         text=self.cortar(item.get('subtitulo', ''), self.fonte_nota, espaco_texto))
+        if largura > 300:
+            self.create_text(x2 - 18, meio - 9, anchor='e', fill=tom(TEXT), font=self.fonte_titulo,
+                             text=item.get('valor', ''))
+            self.create_text(x2 - 18, meio + 11, anchor='e', fill=tom(MUTED), font=self.fonte_nota,
+                             text=item.get('data', ''))
+
+    # ---- interação ---------------------------------------------------
+    def alvo_em(self, x, y):
+        for tipo, (x1, y1, x2, y2), valor in reversed(self.alvos):
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return tipo, valor
+        return None
+
+    def chave_realce(self, alvo):
+        if alvo is None:
+            return None
+        tipo, valor = alvo
+        if tipo == 'linha':
+            return ('linha', id(valor))
+        if tipo == 'cartao' and valor == self.indice and self.grupos[valor]['tipo'] != 'sem':
+            return ('cartao', valor)
+        if tipo == 'seta':
+            return ('seta', valor)
+        return None
+
+    def definir_sobre(self, chave):
+        if chave != self.sobre:
+            self.sobre = chave
+            self.animar()
+
+    def mover(self, event):
+        if self.arraste:
+            return
+        alvo = self.alvo_em(event.x, event.y)
+        self.definir_sobre(self.chave_realce(alvo))
+        clicavel = alvo is not None and not (alvo[0] == 'cartao' and alvo[1] == self.indice
+                                             and self.grupos[alvo[1]]['tipo'] == 'sem')
+        cursor = 'hand2' if clicavel else ''
+        if str(self.cget('cursor')) != cursor:
+            self.configure(cursor=cursor)
+
+    def pressionar(self, event):
+        self.focus_set()
+        _, pontos_y, _ = self.faixa()
+        self.arraste = None
+        self.toque = dict(x=event.x, pos=self.pos, tempo=time.perf_counter(), faixa=event.y < pontos_y - 8,
+                          amostras=[(time.perf_counter(), event.x)])
+
+    def arrastar(self, event):
+        toque = getattr(self, 'toque', None)
+        if not toque or not toque['faixa'] or not self.grupos:
+            return
+        dx = event.x - toque['x']
+        if self.arraste is None and abs(dx) < 6:
+            return
+        if self.arraste is None:
+            self.arraste = True
+            self.configure(cursor='fleur')
+        _, _, _, passo = self.medidas()
+        pos = toque['pos'] - dx / passo
+        ultimo = len(self.grupos) - 1
+        # Resistência elástica além das pontas.
+        if pos < 0:
+            pos = -(1 - 1 / (1 - pos * .8)) / .8 * .5
+        elif pos > ultimo:
+            excesso = pos - ultimo
+            pos = ultimo + (1 - 1 / (1 + excesso * .8)) / .8 * .5
+        self.pos = pos
+        self.pos_t0 = None
+        toque['amostras'] = (toque['amostras'] + [(time.perf_counter(), event.x)])[-5:]
+        self.animar()
+
+    def soltar(self, event):
+        toque = getattr(self, 'toque', None)
+        self.toque = None
+        if self.arraste:
+            self.arraste = None
+            self.configure(cursor='')
+            _, _, _, passo = self.medidas()
+            amostras = toque['amostras'] if toque else []
+            velocidade = 0.0
+            if len(amostras) >= 2 and amostras[-1][0] > amostras[0][0]:
+                velocidade = -(amostras[-1][1] - amostras[0][1]) / (amostras[-1][0] - amostras[0][0]) / passo
+            destino = round(self.pos + limitar(velocidade * .18, -1, 1))
+            self.ir_para(destino)
+            return
+        alvo = self.alvo_em(event.x, event.y)
+        if alvo is None:
+            return
+        tipo, valor = alvo
+        if tipo == 'linha':
+            valor['item']['abrir']()
+        elif tipo in ('cartao', 'ponto'):
+            if valor == self.indice and tipo == 'cartao':
+                self.acionar(valor)
+            else:
+                self.ir_para(valor)
+        elif tipo == 'seta':
+            self.ir_para(self.indice + valor)
+
+    def passo_continuo(self, direcao):
+        agora = time.perf_counter()
+        if agora - self.ultimo_passo < .22:
+            return
+        self.ultimo_passo = agora
+        self.ir_para(self.indice + direcao)
+
+    def roda_horizontal(self, event):
+        if event.delta:
+            self.passo_continuo(-1 if event.delta > 0 else 1)
+        return 'break'
+
+    def gesto(self, event):
+        horizontal, vertical = self.tk.call('::tk::PreciseScrollDeltas', event.delta)
+        if abs(horizontal) <= abs(vertical):
+            return None
+        self.acumulado += -horizontal
+        if abs(self.acumulado) >= 36:
+            self.passo_continuo(1 if self.acumulado > 0 else -1)
+            self.acumulado = 0.0
+        return 'break'
+
+
+class AlternadorModo(tk.Canvas):
+    """Segmentado Lista | Cartões; a pílula desliza com um pequeno bounce."""
+    OPCOES = (('lista', 'Lista', 'list'), ('cartao', 'Cartões', 'card'))
+
+    def __init__(self, parent, modo, ao_trocar):
+        self.fundo = fundo(parent)
+        super().__init__(parent, width=236, height=48, bg=self.fundo, highlightthickness=0, bd=0,
+                         takefocus=True, cursor='hand2')
+        self.modo = modo if modo in ('lista', 'cartao') else 'lista'
+        self.ao_trocar = ao_trocar
+        self.pos = float([o[0] for o in self.OPCOES].index(self.modo))
+        self.focado = False
+        self.movimento = Animacao(self)
+        self.icones = {(nome, cor): ImageTk.PhotoImage(desenhar(nome, 18, cor), master=self)
+                       for _, _, nome in self.OPCOES for cor in (TEXT, BG)}
+        self.bind('<Configure>', lambda e: self.desenhar())
+        self.bind('<ButtonRelease-1>', self.clicar)
+        self.bind('<FocusIn>', lambda e: self.definir_foco(True))
+        self.bind('<FocusOut>', lambda e: self.definir_foco(False))
+        for tecla in ('<Left>', '<Right>', '<space>', '<Return>'):
+            self.bind(tecla, self.tecla)
+
+    def definir_foco(self, valor):
+        self.focado = valor
+        self.desenhar()
+
+    def desenhar(self):
+        self.delete('all')
+        w, h = int(self['width']), int(self['height'])
+        retangulo(self, 2, 4, w - 2, h - 4, (h - 8)/2, fill=misturar(SURFACE, BG, .2),
+                  outline=TEXT if self.focado else EDGE, width=2 if self.focado else 1)
+        segmento = (w - 12) / 2
+        x = 6 + self.pos * segmento
+        retangulo(self, x, 8, x + segmento, h - 8, (h - 16)/2, fill=TEXT, outline='')
+        for i, (_, rotulo, icone) in enumerate(self.OPCOES):
+            proximidade = max(0, 1 - abs(i - self.pos))
+            cor = misturar(TEXT, BG, proximidade)
+            cx = 6 + segmento * (i + .5)
+            self.create_image(cx - 26, h/2, image=self.icones[(icone, BG if proximidade > .5 else TEXT)])
+            self.create_text(cx - 12, h/2, text=rotulo, anchor='w', fill=cor, font=('Segoe UI', 10, 'bold'))
+
+    def trocar(self, modo):
+        if modo == self.modo:
+            return
+        self.modo = modo
+        origem, destino = self.pos, float([o[0] for o in self.OPCOES].index(modo))
+
+        def quadro(t):
+            self.pos = origem + (destino - origem) * t
+            if self.winfo_exists():
+                self.desenhar()
+        # A pílula começa a andar antes de a área trocar de conteúdo.
+        self.movimento.iniciar(lambda t: quadro(elastico(1 - (1 - t) ** (1/3), 1.4) if t < 1 else 1), .34)
+        self.after(30, lambda: self.ao_trocar(modo))
+
+    def clicar(self, event):
+        if 0 <= event.y <= self.winfo_height():
+            self.trocar('lista' if event.x < self.winfo_width() / 2 else 'cartao')
+
+    def tecla(self, event):
+        if event.keysym == 'Left':
+            self.trocar('lista')
+        elif event.keysym == 'Right':
+            self.trocar('cartao')
+        else:
+            self.trocar('cartao' if self.modo == 'lista' else 'lista')
+        return 'break'
+
+
+class CampoCartao(Frame):
+    """Cartão opcional da compra ou assinatura; a amostra acompanha a escolha."""
+    def __init__(self, parent, cartoes, atual=None):
+        super().__init__(parent)
+        self.opcoes = [(None, 'Sem cartão', SEM_CARTAO)] + [
+            (c['id'], c['nome'], CORES_CARTAO.get(c['cor'], SEM_CARTAO)) for c in cartoes]
+        try:
+            atual = int(atual) if atual not in (None, '') else None
+        except (TypeError, ValueError):
+            atual = None
+        indice = next((i for i, o in enumerate(self.opcoes) if o[0] == atual), 0)
+        self.combo = Combobox(self, values=[o[1] for o in self.opcoes], state='readonly',
+                              style='Pill.TCombobox', width=22)
+        self.combo.current(indice)
+        self.combo.pack(side='left', fill='x', expand=True)
+        self.amostra = tk.Canvas(self, width=66, height=42, bg=fundo(self), highlightthickness=0, bd=0)
+        self.amostra.pack(side='left', padx=(12, 0))
+        self.cor_exibida = self.opcoes[indice][2]
+        self.movimento = Animacao(self.amostra)
+        self.combo.bind('<<ComboboxSelected>>', lambda e: self.mudou(), add='+')
+        self.pintar(self.cor_exibida)
+
+    def pintar(self, cor):
+        self.amostra.delete('all')
+        retangulo(self.amostra, 4, 7, 62, 35, 6, fill=cor, outline='')
+        retangulo(self.amostra, 11, 15, 21, 23, 2, fill=misturar(cor, '#fff1cf', .55), outline='')
+
+    def mudou(self):
+        origem, destino = self.cor_exibida, self.opcoes[max(0, self.combo.current())][2]
+        def quadro(t):
+            self.cor_exibida = misturar(origem, destino, t)
+            self.pintar(self.cor_exibida)
+        self.movimento.iniciar(quadro, .22)
+
+    def get(self):
+        identificador = self.opcoes[max(0, self.combo.current())][0]
+        return '' if identificador is None else str(identificador)
+
+
+def nome_cartao(cartoes, identificador):
+    return next((c['nome'] for c in cartoes if c['id'] == identificador), 'Sem cartão')
+
+
+def formulario_cartao(app, identificador=None, depois=None):
+    """Cadastro e edição: nome, cor e uma prévia ao vivo do cartão."""
+    banco = app.banco.cartoes
+    r = banco.obter(identificador) if identificador is not None else None
+    corpo = app.criar_popup('Editar cartão' if r else 'Novo cartão')
+    for botao in app.popup.footer.winfo_children():
+        botao.destroy()
+    usadas = {c['cor'] for c in banco.listar()}
+    estado = dict(nome=r['nome'] if r else '',
+                  cor=r['cor'] if r else next((c for c in CORES_CARTAO if c not in usadas), 'Lavanda'))
+    estado['exibida'] = CORES_CARTAO[estado['cor']]
+
+    previa = tk.Canvas(corpo, width=380, height=250, bg=BG, highlightthickness=0, bd=0)
+    previa.pack(anchor='center', pady=(0, 18))
+    movimento = Animacao(previa)
+    escala = [1.0]
+
+    def pintar():
+        previa.delete('all')
+        grupo = dict(tipo='cartao', nome=estado['nome'].strip() or 'Nome do cartão', cor=estado['exibida'],
+                     resumo='Prévia')
+        previa.create_oval(70, 212, 310, 232, fill=SOMBRA, outline='')
+        desenhar_cartao(previa, 190, 122, 320 * escala[0], grupo)
+
+    def trocar_cor(nome):
+        origem, destino = estado['exibida'], CORES_CARTAO[nome]
+        estado['cor'] = nome
+        for chave, amostra in amostras.items():
+            amostra.desenhar(chave == nome)
+
+        def quadro(t):
+            estado['exibida'] = misturar(origem, destino, suave(t))
+            escala[0] = 1 + .045 * (1 - abs(2 * t - 1))
+            pintar()
+        movimento.iniciar(quadro, .32)
+
+    grade = Frame(corpo)
+    grade.pack(fill='x')
+    grade.columnconfigure(0, minsize=210)
+    grade.columnconfigure(1, weight=1)
+    texto(grade, 'Nome do cartão', size=12, bold=True).grid(row=0, column=0, sticky='w', padx=(0, 20), pady=10)
+    campo = ttk.Entry(grade, justify='center', style='Pill.TEntry')
+    campo.insert(0, estado['nome'])
+    campo.grid(row=0, column=1, sticky='ew', pady=10)
+
+    def digitou(event=None):
+        estado['nome'] = campo.get()[:40]
+        pintar()
+    campo.bind('<KeyRelease>', digitou)
+    texto(grade, 'Cor', size=12, bold=True).grid(row=1, column=0, sticky='nw', padx=(0, 20), pady=(18, 10))
+    paleta = Frame(grade)
+    paleta.grid(row=1, column=1, sticky='w', pady=10)
+    amostras = {}
+    for i, nome in enumerate(CORES_CARTAO):
+        amostra = Amostra(paleta, nome, trocar_cor)
+        amostra.grid(row=i // 5, column=i % 5, padx=4, pady=4)
+        amostras[nome] = amostra
+        amostra.desenhar(nome == estado['cor'])
+
+    def salvar():
+        try:
+            novo = banco.salvar(campo.get(), estado['cor'], identificador)
+        except ValueError as erro:
+            app.erro('Confira o cartão', erro)
+            return
+        app.fechar_popup()
+        if depois:
+            depois(novo)
+
+    def excluir():
+        compras, assinaturas = banco.uso(identificador)
+        partes = []
+        if compras:
+            partes.append(f'{compras} compra' + ('s' if compras > 1 else ''))
+        if assinaturas:
+            partes.append(f'{assinaturas} assinatura' + ('s' if assinaturas > 1 else ''))
+        aviso = (' e '.join(partes) + ' ficarão sem cartão.') if partes else 'Nenhuma compra ou assinatura usa este cartão.'
+        from avisos import messagebox
+        if not messagebox.askyesno('Excluir cartão', f'Excluir {r["nome"]}?\n{aviso}', parent=app.popup):
+            return
+        banco.excluir(identificador)
+        app.fechar_popup()
+        if depois:
+            depois(None)
+
+    if r:
+        Button(app.popup.footer, 'Excluir cartão', excluir, icon='close').pack(side='left')
+    Button(app.popup.footer, 'Salvar cartão' if r else 'Cadastrar cartão', salvar, icon='check',
+           primary=True).pack(anchor='center')
+    pintar()
+    campo.focus_set()
+    campo.select_range(0, 'end')
+
+
+class Amostra(tk.Canvas):
+    """Bolinha da paleta; a escolhida ganha um anel que cresce."""
+    def __init__(self, parent, nome, escolher):
+        super().__init__(parent, width=44, height=44, bg=fundo(parent), highlightthickness=0, bd=0,
+                         cursor='hand2', takefocus=True)
+        self.nome, self.cor = nome, CORES_CARTAO[nome]
+        self.anel = 0.0
+        self.movimento = Animacao(self)
+        self.bind('<ButtonRelease-1>', lambda e: escolher(nome))
+        self.bind('<Return>', lambda e: escolher(nome))
+        self.bind('<space>', lambda e: escolher(nome))
+
+    def desenhar(self, escolhida):
+        origem, destino = self.anel, 1.0 if escolhida else 0.0
+
+        def quadro(t):
+            self.anel = origem + (destino - origem) * t
+            self.delete('all')
+            if self.anel > .01:
+                r = 15 + 6 * self.anel
+                self.create_oval(22 - r, 22 - r, 22 + r, 22 + r, outline=misturar(BG, TEXT, self.anel), width=2)
+            r = 14 - 2 * self.anel
+            self.create_oval(22 - r, 22 - r, 22 + r, 22 + r, fill=self.cor, outline='')
+        self.movimento.iniciar(quadro, .2)
+
+
+def gerenciar_cartoes(app, depois=None):
+    """Lista de cartões com uso, edição e cadastro."""
+    banco = app.banco.cartoes
+    corpo = app.criar_popup('Seus cartões')
+    for botao in app.popup.footer.winfo_children():
+        botao.destroy()
+    cartoes = banco.listar()
+    if not cartoes:
+        texto(corpo, 'Nenhum cartão cadastrado.', muted=True).pack(anchor='center', pady=12)
+    for c in cartoes:
+        linha = Frame(corpo, padding=(4, 8))
+        linha.pack(fill='x')
+        mini = tk.Canvas(linha, width=74, height=48, bg=fundo(linha), highlightthickness=0, bd=0)
+        mini.pack(side='left', padx=(0, 16))
+        desenhar_cartao(mini, 37, 24, 70, dict(tipo='cartao', nome='', cor=CORES_CARTAO.get(c['cor'], SEM_CARTAO)))
+        textos = Frame(linha)
+        textos.pack(side='left', fill='x', expand=True)
+        texto(textos, c['nome'], size=14, bold=True).pack(anchor='w')
+        compras, assinaturas = banco.uso(c['id'])
+        texto(textos, f'{compras} compra{"s" if compras != 1 else ""} · '
+                      f'{assinaturas} assinatura{"s" if assinaturas != 1 else ""} · {c["cor"]}',
+              muted=True).pack(anchor='w')
+        Button(linha, 'Editar', lambda i=c['id']: formulario_cartao(app, i, depois), icon='edit',
+               width=110).pack(side='right')
+        tk.Frame(corpo, bg=EDGE, height=1).pack(fill='x')
+    Button(app.popup.footer, 'Novo cartão', lambda: formulario_cartao(app, None, depois), icon='plus',
+           primary=True).pack(anchor='center')

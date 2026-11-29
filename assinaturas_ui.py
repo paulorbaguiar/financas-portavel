@@ -11,6 +11,7 @@ from assinaturas import PERIODOS, proximas
 from imagens import CampoImagem
 from ui_basica import SeletorData
 from material_ui import texto, Button, capa, IconButton, Combobox
+from cartoes_ui import CampoCartao, nome_cartao
 
 
 class TelaAssinaturas:
@@ -23,14 +24,43 @@ class TelaAssinaturas:
     def mostrar(self):
         a=self.app
         if a.limpar_tela('assinaturas'): return
-        a.cabecalho('Assinaturas',voltar=a.inicio,acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas)
+        area=None
+        a.cabecalho('Assinaturas',voltar=a.inicio,acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas,
+            modo=('assinaturas',lambda:self.conteudo(area),self.recarregar))
         mensal,anual=self.banco.totais()
         registros=self.banco.listar()
         # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.
         equivalente=(anual+6)//12
         ativos=sum(r['ativa'] for r in registros)
         destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano')
-        self.lista=Lista(a.page)
+        area=Frame(a.page);area.pack(fill='x')
+        self.conteudo(area)
+
+    def recarregar(self):
+        if self.app.chave_tela=='assinaturas': self.mostrar()
+
+    def conteudo(self,area):
+        """Lista ou cartões no mesmo lugar da página."""
+        a=self.app
+        for filho in area.winfo_children(): filho.destroy()
+        registros=self.banco.listar()
+        self.lista=Lista(area)
+        if a.modo('assinaturas')=='cartao':
+            itens=[]
+            for r in registros:
+                datas=proximas(r,quantidade=1)
+                intervalo=PERIODOS[r['tipo']]
+                itens.append((r['cartao_id'],dict(titulo=r['nome'],
+                    subtitulo=r['tipo'] if r['ativa'] else 'Cancelada',
+                    data='Próxima '+datas[0].strftime('%d/%m/%Y') if datas else 'Sem cobranças previstas',
+                    valor=moeda(r['valor']),icone='credit-card',
+                    mensal=(r['valor']+intervalo//2)//intervalo if r['ativa'] else 0,
+                    abrir=lambda i=r['id']:self.detalhes(i))))
+            def resumir(lista):
+                n=len(lista)
+                return dict(resumo=f'{n} assinatura'+('s' if n!=1 else ''),valor=moeda(sum(i['mensal'] for i in lista)),valor_rotulo='por mês')
+            a.carrossel(area,'assinaturas',a.grupos_por_cartao(itens,resumir),self.recarregar,'Nenhuma assinatura neste cartão')
+            return
         for r in registros:
             datas=proximas(r,quantidade=1)
             dia=datas[0].strftime('%d/%m/%Y') if datas else '—'
@@ -38,7 +68,7 @@ class TelaAssinaturas:
             self.lista.linha(r['id'],r['nome'],sub,dia,moeda(r['valor']),r['accent'],'credit-card',
                                lambda i=r['id']:self.detalhes(i))
         if not registros:
-            a.painel('Nenhuma assinatura cadastrada')
+            a.painel('Nenhuma assinatura cadastrada',area)
 
     def sobre_assinaturas(self):
         mensal,anual=self.banco.totais()
@@ -62,6 +92,7 @@ class TelaAssinaturas:
         detalhes_em_lista(a.page,[('Periodicidade',r['tipo']),
             ('Próxima cobrança',datas[0].strftime('%d/%m/%Y') if datas else '—'),
             ('Equivalente mensal',moeda((r['valor']+intervalo//2)//intervalo)),
+            ('Cartão',nome_cartao(a.banco.cartoes.listar(),r['cartao_id'])),
             ('Cor',r['accent'])])
         Button(a.page,'Cancelar assinatura' if r['ativa'] else 'Reativar assinatura',self.alterar_situacao).pack(anchor='center',pady=(18,12))
         if len(datas)>1:
@@ -86,7 +117,7 @@ class TelaAssinaturas:
                 self.rascunho['tipo']=self.tipo.get()
         body=a.criar_popup('Editar assinatura' if r else 'Nova assinatura',guardar)
         for botao in a.popup.footer.winfo_children(): botao.destroy()
-        valores=dict(nome=r['nome'],valor=valor_editavel(r['valor']),dia=str(r['dia']),inicio=date.fromisoformat(r['inicio']).strftime('%m/%Y'),descricao=r['descricao'],prioridade=r['prioridade'],imagem=r['imagem'],tipo=r['tipo'],accent=r['accent']) if r else self.rascunho or dict(nome='',valor='',dia='',inicio=date.today().strftime('%m/%Y'),descricao='',prioridade='',imagem=None,tipo='Mensal',accent='Branco')
+        valores=dict(nome=r['nome'],valor=valor_editavel(r['valor']),dia=str(r['dia']),inicio=date.fromisoformat(r['inicio']).strftime('%m/%Y'),descricao=r['descricao'],prioridade=r['prioridade'],imagem=r['imagem'],tipo=r['tipo'],accent=r['accent'],cartao=r['cartao_id']) if r else self.rascunho or dict(nome='',valor='',dia='',inicio=date.today().strftime('%m/%Y'),descricao='',prioridade='',imagem=None,tipo='Mensal',accent='Branco',cartao='')
         form=Frame(body);form.pack(fill='x')
         form.columnconfigure(0,minsize=210)
         form.columnconfigure(1,weight=1)
@@ -120,6 +151,9 @@ class TelaAssinaturas:
         texto(form,'Ícone (opcional)',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=6)
         self.campos['imagem']=CampoImagem(form,valores['imagem'],titulo='',icone=True,compacto=True)
         self.campos['imagem'].grid(row=7,column=1,sticky='w',pady=6)
+        texto(form,'Cartão (opcional)',size=12,bold=True).grid(row=9,column=0,sticky='w',padx=(0,20),pady=6)
+        self.campos['cartao']=CampoCartao(form,a.banco.cartoes.listar(),valores.get('cartao'))
+        self.campos['cartao'].grid(row=9,column=1,sticky='ew',pady=6)
         Button(a.popup.footer,'Salvar assinatura',self.salvar,icon='check',primary=True).pack(anchor='center')
         self.campos['nome'].focus_set()
 

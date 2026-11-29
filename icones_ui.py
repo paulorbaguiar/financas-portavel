@@ -56,6 +56,13 @@ def desenhar(nome, tamanho=20, cor='#191916'):
     elif nome == 'image':
         caixa((3, 3, 21, 21)); linha([(4, 18), (10, 12), (14, 16), (17, 13), (21, 17)])
         caixa((14, 7, 17, 10), 1.5)
+    elif nome == 'card':
+        caixa((2, 5, 22, 19), 3); linha([(2, 10), (22, 10)])
+        linha([(6, 15), (10, 15)])
+    elif nome == 'list':
+        for y in (6, 12, 18):
+            linha([(9, y), (21, y)])
+            desenho.ellipse(((3.5)*fator, (y-1.5)*fator, 6.5*fator, (y+1.5)*fator), fill=cor)
     elif nome == 'receipt':
         linha([(5, 3), (19, 3), (19, 21), (15, 18), (12, 21), (9, 18), (5, 21), (5, 3)])
         linha([(8, 8), (16, 8)]); linha([(8, 12), (14, 12)])

@@ -23,6 +23,8 @@ from tabela_parcelas import TabelaParcelas
 from icones_compras import CampoIcone, nome_icone
 from acentos import CampoCor, CORES
 from editorial_ui import Lista, destaque, detalhes_em_lista
+from cartoes import CORES_CARTAO
+from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
 from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao
 
 MESES = ('Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro')
@@ -235,7 +237,7 @@ class Aplicativo:
 
     @staticmethod
     def padrao():
-        return dict(descricao='',data_compra=date.today().strftime('%d/%m/%Y'),valor_base='',valor_total='',quantidade='1',primeiro_vencimento='',accent='Branco',icone='')
+        return dict(descricao='',data_compra=date.today().strftime('%d/%m/%Y'),valor_base='',valor_total='',quantidade='1',primeiro_vencimento='',accent='Branco',icone='',cartao='')
 
     @staticmethod
     def data(valor):
@@ -249,7 +251,7 @@ class Aplicativo:
             self.mostrar_quitadas if rota=='home' else None)
 
     def estado_tela(self):
-        nomes={'home':('geral','lista','mensal_box','resumo_mes','mes_widgets'),
+        nomes={'home':('geral','lista','mensal_box','resumo_mes','mes_widgets','carrossel_compras'),
                'compra':('compra_id','lista_parcelas'),'parcela':('parcela_id','compra_id')}.get(self.rota,())
         estado={nome:getattr(self,nome) for nome in nomes if hasattr(self,nome)}
         if self.rota=='assinaturas' and hasattr(self,'tela_assinaturas'):
@@ -353,12 +355,13 @@ class Aplicativo:
             self.janela.update_idletasks()
             self.neblina.animar(0,0.30,None,self)
 
-    def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None):
+    def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None,modo=None):
         topo=Frame(self.page);topo.pack(fill='x')
         if voltar: IconButton(topo,'Voltar',voltar,'back').pack(side='left')
         if info: IconButton(topo,'Informações',info,'info').pack(side='right')
         if acao: Button(topo,acao[0],acao[1],primary=True).pack(side='right',padx=(0,8))
         if extra: IconButton(topo,extra[0],extra[1],extra[2]).pack(side='right',padx=(0,8))
+        if modo: self.alternador(topo,*modo)
         label=texto(self.page,titulo,size=30,bold=True,justify='left',anchor='w',wraplength=800)
         label.configure(font=('Georgia',28))
         label.pack(fill='x',padx=20,pady=(14,10 if subtitulo else 28))
@@ -538,38 +541,110 @@ class Aplicativo:
         if hasattr(self,'tela_assinaturas'): self.tela_assinaturas.mostrar()
         else: self.tela_assinaturas=TelaAssinaturas(self)
 
+    def recarregar_home(self):
+        if self.chave_tela=='home': self.home()
+
     def home(self):
         if self.limpar_tela('home'): return
+        r=self.geral=calcular(self.banco)
+        area=None
         self.cabecalho('Compras parceladas',voltar=self.inicio,acao=('＋ Nova compra',self.nova_compra),info=self.sobre_compras,
             extra=('Ocultar compras quitadas' if self.mostrar_quitadas else 'Mostrar compras quitadas',
-                self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'))
-        r=self.geral=calcular(self.banco)
+                self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'),
+            modo=('compras',lambda:self.conteudo_compras(area,r),self.recarregar_home))
         destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos')
         self.mensal_box=Frame(self.page);self.mensal_box.pack(fill='x',pady=4)
         self.atualizar_mes()
-        self.lista=Lista(self.page, compras=True)
+        area=Frame(self.page);area.pack(fill='x')
+        self.conteudo_compras(area,r)
+
+    def conteudo_compras(self,area,r):
+        """Lista ou cartões, trocados no lugar: o resto da página não se move."""
+        for filho in area.winfo_children(): filho.destroy()
         registros={c['id']:c for c in self.banco.listar()}
+        visiveis=[]
         for rcompra in r['compras']:
             c=registros[rcompra['id']]
             if not self.mostrar_quitadas and not c['cancelada'] and not rcompra['faltam']:continue
+            visiveis.append((c,rcompra))
+        self.carrossel_compras=None
+        if self.modo('compras')=='cartao':
+            self.lista=None
+            itens=[(c['cartao_id'],dict(titulo=c['descricao'],subtitulo=rc['situacao']+' · saldo '+moeda(rc['saldo']),
+                data='Próxima '+self.data(rc['proximo']) if rc['proximo'] else 'Sem parcelas pendentes',
+                valor=moeda(rc['valor_proximo']) if rc['valor_proximo'] is not None else '—',
+                icone=c['icone'],saldo=0 if c['cancelada'] else rc['saldo'],abrir=lambda i=c['id']:self.compra(i)))
+                for c,rc in visiveis]
+            def resumir(lista):
+                n=len(lista)
+                return dict(resumo=f'{n} compra'+('s' if n!=1 else ''),valor=moeda(sum(i['saldo'] for i in lista)),valor_rotulo='em aberto')
+            self.carrossel_compras=self.carrossel(area,'compras',self.grupos_por_cartao(itens,resumir),
+                self.recarregar_home,'Nenhuma compra neste cartão')
+            return
+        self.lista=Lista(area, compras=True)
+        for c,rcompra in visiveis:
             proxima=rcompra['valor_proximo']
             self.lista.linha(c['id'],c['descricao'],rcompra['situacao'],self.data(rcompra['proximo']),
                 moeda(proxima) if proxima is not None else '—',c['accent'],c['icone'],
                 lambda i=c['id']:self.compra(i),(lambda i=c['id']:self.pagar_proxima(i)) if proxima is not None else None,
                 total_compra=moeda(c['valor_total']),saldo=moeda(rcompra['saldo']))
         if not registros:
-            self.painel('Nenhuma compra cadastrada')
+            self.painel('Nenhuma compra cadastrada',area)
         elif not self.lista.itens:
-            box=self.painel('Suas compras estão quitadas')
+            box=self.painel('Suas compras estão quitadas',area)
             Button(box,'Mostrar quitadas',self.alternar_quitadas).pack(anchor='w')
 
     def alternar_quitadas(self):
         self.mostrar_quitadas=not self.mostrar_quitadas
         self.preferencias['mostrar_quitadas']=self.mostrar_quitadas
+        self.salvar_preferencias()
+        self.home()
+
+    def salvar_preferencias(self):
         if self.preferencias_path:
             try:self.preferencias_path.write_text(json.dumps(self.preferencias,ensure_ascii=False,indent=2),encoding='utf-8')
             except OSError as erro:self.erro('Não foi possível salvar a preferência',erro)
-        self.home()
+
+    # ---- modo cartão: compartilhado por compras e assinaturas ----
+    def modo(self,secao):
+        return 'cartao' if self.preferencias.get('modo_'+secao)=='cartao' else 'lista'
+
+    def definir_modo(self,secao,modo,montar):
+        self.preferencias['modo_'+secao]=modo
+        self.salvar_preferencias()
+        montar()
+
+    def alternador(self,topo,secao,montar,recarregar):
+        IconButton(topo,'Seus cartões',lambda:gerenciar_cartoes(self,lambda _=None:recarregar()),'card').pack(side='right',padx=(0,8))
+        AlternadorModo(topo,self.modo(secao),lambda m:self.definir_modo(secao,m,montar)).pack(side='right',padx=(0,10))
+
+    def grupos_por_cartao(self,itens,resumir):
+        """itens: (cartao_id, dados da linha). Cartões cadastrados, depois os sem cartão e o de cadastro."""
+        cartoes=self.banco.cartoes.listar()
+        por_cartao={}
+        for cartao_id,item in itens:
+            por_cartao.setdefault(cartao_id,[]).append(item)
+        grupos=[]
+        for c in cartoes:
+            lista=por_cartao.pop(c['id'],[])
+            grupos.append(dict(chave=('cartao',c['id']),id=c['id'],tipo='cartao',nome=c['nome'],
+                cor=CORES_CARTAO.get(c['cor']),itens=lista,**resumir(lista)))
+        soltos=[i for lista in por_cartao.values() for i in lista]
+        if soltos:
+            grupos.append(dict(chave='sem',tipo='sem',nome='Sem cartão',cor=None,itens=soltos,**resumir(soltos)))
+        grupos.append(dict(chave='novo',tipo='novo',nome='Novo cartão',itens=[]))
+        return grupos
+
+    def carrossel(self,area,secao,grupos,recarregar,vazio):
+        memoria=self.__dict__.setdefault('cartao_ativo',{})
+        pagina=self.pagina
+        def abrir(grupo):
+            formulario_cartao(self,grupo.get('id'),lambda novo:(memoria.__setitem__(secao,('cartao',novo)) if novo else None,recarregar()))
+        carrossel=Carrossel(area,grupos,ativo=memoria.get(secao),
+            ao_mudar=lambda chave:memoria.__setitem__(secao,chave) if chave!='novo' else None,abrir_cartao=abrir,vazio=vazio,
+            pronto=lambda:self.tela_visivel is pagina and self.neblina.opacidade<.35)
+        carrossel.pack(fill='x',pady=(4,0))
+        return carrossel
 
     def sobre_compras(self):
         r=calcular(self.banco)
@@ -672,7 +747,8 @@ class Aplicativo:
         form=self.criar_popup('Editar compra' if c else 'Nova compra',rascunho)
         for botao in self.popup.footer.winfo_children(): botao.destroy()
         valores=dict(descricao=c['descricao'],data_compra=self.data(c['data_compra']),valor_base=valor_editavel(c['valor_base']),valor_total=valor_editavel(c['valor_total']),quantidade=str(c['quantidade']),primeiro_vencimento=self.data(c['primeiro_vencimento']),accent=c['accent']) if c else self.rascunho
-        valores={**valores,'icone':c['icone'] if c else valores.get('icone','')}
+        valores={**valores,'icone':c['icone'] if c else valores.get('icone',''),
+            'cartao':c['cartao_id'] if c else valores.get('cartao','')}
         if c is None and not valores.get('primeiro_vencimento'):
             valores={**valores,'primeiro_vencimento':date.today().strftime('%d/%m/%Y')}
         grid=Frame(form);grid.pack(fill='x')
@@ -699,6 +775,9 @@ class Aplicativo:
         texto(grid,'Cor',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['accent']=CampoCor(grid,valores.get('accent','Branco'))
         self.campos['accent'].grid(row=7,column=1,sticky='ew',pady=10)
+        texto(grid,'Cartão (opcional)',size=12,bold=True).grid(row=8,column=0,sticky='w',padx=(0,20),pady=10)
+        self.campos['cartao']=CampoCartao(grid,self.banco.cartoes.listar(),valores.get('cartao'))
+        self.campos['cartao'].grid(row=8,column=1,sticky='ew',pady=10)
         if c: texto(form,'Alterar valores ou prazo recalcula apenas as parcelas pendentes.',muted=True,wraplength=680,justify='center').pack(anchor='center',pady=10)
         Button(self.popup.footer,'Salvar compra' if c else 'Cadastrar compra',self.salvar,icon='check',primary=True).pack(anchor='center')
         self.campos['descricao'].focus_set()
@@ -721,7 +800,8 @@ class Aplicativo:
             acao=None if c['cancelada'] else ('Editar compra',lambda:self.formulario_compra(identificador)),
             info=lambda:self.sobre_compra(identificador))
         destaque(self.page,'Saldo restante',moeda(r['saldo']),r['situacao'],CORES[c['accent']])
-        detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos']))])
+        detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos'])),
+            ('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id']))])
         box=self.painel()
         texto(box,'Parcelas',size=25,bold=True).pack(anchor='center',pady=(0,18))
         self.lista_parcelas=TabelaParcelas(box,self.banco.parcelas(identificador),c['cancelada'],self.parcela,pagar=self.pagar_parcela)
@@ -736,6 +816,7 @@ class Aplicativo:
             ('Valor sem juros',moeda(c['valor_base'])),('Total contratado',moeda(c['valor_total'])),
             ('Parcelas',f'{c["quantidade"]} no total · {r["quitadas"]} quitadas · {r["faltam"]} restantes')]
         dados.append(('Ícone',nome_icone(c['icone'])))
+        dados.append(('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id'])))
         if c['cancelada']: dados.append(('Reembolso registrado',moeda(c['reembolso'])))
         self.informacoes('Sobre a compra',dados,
             'Os juros pagos são uma estimativa proporcional. Descontos reduzem primeiro os juros da parcela.',c['descricao'])

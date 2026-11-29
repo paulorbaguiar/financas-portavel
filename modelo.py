@@ -8,6 +8,7 @@ from calendar import monthrange
 from decimal import Decimal
 from pathlib import Path
 from icones_compras import validar_icone
+from cartoes import Cartoes, ler_cartao
 
 
 def dinheiro(texto):
@@ -94,6 +95,7 @@ class Banco:
                 self.conexao.execute('ALTER TABLE compras ADD COLUMN reembolso INTEGER NOT NULL DEFAULT 0 CHECK(reembolso >= 0)')
             if 'icone' not in colunas:
                 self.conexao.execute("ALTER TABLE compras ADD COLUMN icone TEXT NOT NULL DEFAULT ''")
+            self.cartoes = Cartoes(self.conexao)
             for compra in self.listar():
                 if not self.parcelas(compra['id']):
                     self.gerar(compra)
@@ -103,6 +105,7 @@ class Banco:
         valores = validar(campos)
         imagem = preparar_imagem(campos.get('imagem')) if 'imagem' in campos else None
         icone = validar_icone(campos['icone']) if 'icone' in campos else ''
+        cartao = ler_cartao(self.conexao, campos.get('cartao'))
         with self.conexao:
             if identificador is None:
                 identificador = self.conexao.execute('INSERT INTO compras (descricao, data_compra, valor_base, valor_total, quantidade, primeiro_vencimento) VALUES (?, ?, ?, ?, ?, ?)', valores).lastrowid
@@ -113,6 +116,8 @@ class Banco:
                     self.conexao.execute('UPDATE compras SET imagem=? WHERE id=?',(imagem,identificador))
                 if 'icone' in campos:
                     self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
+                if 'cartao' in campos:
+                    self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
                 return identificador
             anterior = self.conexao.execute('SELECT * FROM compras WHERE id=?', (identificador,)).fetchone()
             if anterior is None:
@@ -155,6 +160,8 @@ class Banco:
                 self.conexao.execute('UPDATE compras SET imagem=? WHERE id=?',(imagem,identificador))
             if 'icone' in campos:
                 self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
+            if 'cartao' in campos:
+                self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
             return identificador
 
     def definir_imagem(self, identificador, dados):
