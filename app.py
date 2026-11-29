@@ -12,6 +12,7 @@ PASTA = Path(__file__).resolve().parent
 
 import tkinter as tk
 from tkinter import ttk
+from tkinter import font as tkfont
 from material_ui import Frame, TEXT, SURFACE, PINK, MUTED
 from avisos import messagebox
 from modelo import Banco, moeda, valor_editavel, situacao, dinheiro, ler_data
@@ -26,6 +27,7 @@ from editorial_ui import Lista, destaque, detalhes_em_lista
 from cartoes import CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
 from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
+from abertura import Abertura, Marca
 from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, tween, reduzido
 
 # Ordem das seções no menu: define para que lado a página nova desliza.
@@ -224,8 +226,11 @@ class Neblina:
 
 
 class Aplicativo:
-    def __init__(self, janela, banco):
+    def __init__(self, janela, banco, abertura=False):
         self.janela,self.banco=janela,banco
+        self.abertura=None
+        self.abrindo=False
+        self.pagina_em_espera=None
         self.assinaturas_banco=Assinaturas(banco.conexao)
         arquivo_banco=banco.conexao.execute('PRAGMA database_list').fetchone()[2]
         self.preferencias_path=Path(arquivo_banco).with_name('preferencias-ui.json') if arquivo_banco else None
@@ -265,11 +270,43 @@ class Aplicativo:
         self.inicio()
         # A janela inteira acende ao abrir o app.
         aparecer(janela,duracao=0.5)
+        if abertura:
+            self.tocar_abertura()
+
+    def tocar_abertura(self):
+        """Logo animado sobre o app; a cascata da primeira página espera ele sair."""
+        if self.abrindo:
+            return
+        # Marcado antes de criar: Abertura mede a janela com update_idletasks,
+        # e isso já pode exibir a primeira página.
+        self.abrindo=True
+        self.abertura=Abertura(self.janela,destino=self.destino_abertura,
+            topo=lambda:self.sidebar.winfo_height()+1,ao_fim=self.fim_abertura)
+
+    def destino_abertura(self):
+        self.janela.update_idletasks()
+        mx,my=self.marca.centro(self.janela)
+        t=self.titulo
+        nx=t.winfo_rootx()-self.janela.winfo_rootx()+t.winfo_width()/2
+        ny=t.winfo_rooty()-self.janela.winfo_rooty()+t.winfo_height()/2
+        # O título é ancorado pela linha de base na coreografia.
+        fonte=tkfont.Font(font=t.cget('font'))
+        ny+=(fonte.metrics('ascent')-fonte.metrics('descent'))/2
+        return {'marca':(mx,my,self.marca.lado),'nome':(nx,ny,fonte.actual('size'))}
+
+    def fim_abertura(self):
+        self.abrindo=False
+        pagina,self.pagina_em_espera=self.pagina_em_espera,None
+        if pagina is not None and pagina.winfo_exists():
+            palco(self.janela).revelar(pagina,atraso=0.0)
 
     def criar_navegacao(self):
         self.sidebar=Frame(self.janela, padding=(28,6))
         self.sidebar.pack(fill='x')
-        tk.Label(self.sidebar,text='finanças.',font=('Georgia',24,'italic'),fg=TEXT,bg=BG).pack(side='left',padx=(0,32))
+        self.marca=Marca(self.sidebar,lado=30,bg=BG,ao_clicar=self.tocar_abertura)
+        self.marca.pack(side='left',padx=(0,8))
+        self.titulo=tk.Label(self.sidebar,text='finanças.',font=('Georgia',24,'italic'),fg=TEXT,bg=BG)
+        self.titulo.pack(side='left',padx=(0,32))
         self.nav_buttons={}
         self.secao_selecionada=None
         for key,title,command in [('inicio','Visão geral',self.inicio),('home','Compras',self.home),('assinaturas','Assinaturas',self.abrir_assinaturas)]:
@@ -445,6 +482,9 @@ class Aplicativo:
                     resto=1-MOLA_FIRME(t)
                     canvas.coords(item,round(dx*resto),round(dy*resto))
             self.neblina.animar(0,0.42 if quadro else 0.30,None,self,quadro_extra=quadro)
+        elif anterior is None and self.abrindo:
+            # A primeira página entra em cascata quando a cortina da abertura sobe.
+            self.pagina_em_espera=pagina
         else:
             palco(self.janela).revelar(pagina,atraso=None if anterior is not None else 0.0)
 
@@ -1030,7 +1070,7 @@ if __name__=='__main__':
     root=tk.Tk()
     try:
         banco=Banco(Path(os.environ.get('FINANCAS_DADOS', PASTA/'dados'))/'compras.sqlite3')
-        Aplicativo(root,banco)
+        Aplicativo(root,banco,abertura=os.environ.get('FINANCAS_SEM_ABERTURA')!='1')
     except sqlite3.Error as erro:
         messagebox.showerror('Erro ao abrir os dados',str(erro),parent=root)
         root.destroy()
