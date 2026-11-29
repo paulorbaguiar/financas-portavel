@@ -750,7 +750,7 @@ def formulario_cartao(app, identificador=None, depois=None):
     amostras = {}
     for i, nome in enumerate(CORES_CARTAO):
         amostra = Amostra(paleta, nome, trocar_cor)
-        amostra.grid(row=i // 5, column=i % 5, padx=4, pady=4)
+        amostra.grid(row=i // 6, column=i % 6, padx=4, pady=4)
         amostras[nome] = amostra
         amostra.desenhar(nome == estado['cor'])
 
