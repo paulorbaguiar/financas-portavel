@@ -12,6 +12,9 @@ CORES_CARTAO = {
     'Coral': '#f29f96',
     'Lilás': '#d6a8e6',
     'Turquesa': '#8fd3d6',
+    # Preto e branco suavizados: grafite quente e marfim, no mesmo tom da paleta.
+    'Preto': '#3a3734',
+    'Branco': '#f3eee4',
 }
 PADRAO = [('Cartão 1', 'Lavanda'), ('Cartão 2', 'Pêssego'), ('Cartão 3', 'Menta'), ('Cartão 4', 'Céu')]
 
