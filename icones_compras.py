@@ -46,6 +46,29 @@ def bitmap(identificador,tamanho,cor=TEXT):
         return imagem
 
 
+@lru_cache(maxsize=64)
+def bitmap_grande(identificador,tamanho,cor=TEXT,giro=0):
+    """Desenho em 256 px (png-grande) para ícones grandes, já inclinado se pedido."""
+    with Image.open(PASTA/'png-grande'/f'{identificador}.png') as original:
+        alpha=original.convert('RGBA').getchannel('A').resize((tamanho,tamanho),Image.Resampling.LANCZOS)
+    if giro:
+        alpha=alpha.rotate(giro,resample=Image.Resampling.BICUBIC,expand=True)
+    imagem=Image.new('RGBA',alpha.size,cor)
+    imagem.putalpha(alpha)
+    return imagem
+
+
+def foto_grande(widget,identificador='',tamanho=220,cor=TEXT,giro=0):
+    validar_icone(identificador)
+    identificador=identificador or 'package'
+    root=widget._root()
+    if not hasattr(root,'_icones_compra'): root._icones_compra={}
+    chave=('grande',identificador,tamanho,cor,giro)
+    if chave not in root._icones_compra:
+        root._icones_compra[chave]=ImageTk.PhotoImage(bitmap_grande(identificador,tamanho,cor,giro),master=root)
+    return root._icones_compra[chave]
+
+
 def foto(widget,identificador='',tamanho=44,cor=TEXT):
     validar_icone(identificador)
     identificador=identificador or 'package'

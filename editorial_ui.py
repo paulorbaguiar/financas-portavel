@@ -2,7 +2,7 @@
 import time
 import tkinter as tk
 from acentos import CORES, tinta
-from icones_compras import foto, validar_icone
+from icones_compras import foto, foto_grande, validar_icone
 from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto
 from movimento import palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
@@ -139,33 +139,19 @@ def ondas_do_canto(box, w, h, cor, mistura, e):
                        extent=extensao, style='arc', outline=cor_arco)
 
 
-def pedra_na_agua(box, w, h, cor, ink, icone, e):
-    """O ícone da compra como pedra na água: fica num disco à direita e os
-    anéis saem dele, sumindo à medida que se afastam."""
-    cx, cy = w - 150, h/2
-    raios = range(64, 300, 15)
-    total = len(raios)
-    for n, raio in enumerate(raios):
-        # Cada anel nasce do disco e cresce até o raio final.
-        local = max(0.0, min(1.0, e * 1.7 - n * 0.05))
-        if local <= 0:
-            continue
-        atual = 50 + (raio - 50) * quartica(local)
-        forca = .13 * (1 - n/total) ** 1.6 * min(1.0, local * 1.6)
-        box.create_oval(cx-atual, cy-atual, cx+atual, cy+atual, outline=misturar(cor, ink, forca))
-    disco = quartica(max(0.0, min(1.0, e * 2.4)))
-    if disco > 0:
-        raio = 50 * (.82 + .18 * disco)
-        box.create_oval(cx-raio, cy-raio, cx+raio, cy+raio, fill=misturar(cor, ink, .05 * disco),
-                        outline=misturar(cor, ink, .16 * disco))
-        # O ícone acende junto com o disco; poucos tons para não encher o cache.
-        tom = round(min(1.0, disco) * 8) / 8
-        if tom > 0:
-            box.create_image(cx, cy, image=foto(box, icone, 58, misturar(cor, ink, .55 * tom)), tags='icone')
+def marca_dagua(box, w, h, cor, ink, icone, e):
+    """O ícone da compra grande e inclinado no canto, cortado pela borda.
+    Na entrada ele sobe um pouco e acende."""
+    local = quartica(max(0.0, min(1.0, e * 1.6)))
+    tom = round(local * 8) / 8  # Poucos tons para não encher o cache.
+    if tom <= 0:
+        return
+    imagem = foto_grande(box, icone, 236, misturar(cor, ink, .17 * tom), giro=-14)
+    box.create_image(w - 140, h - 30 + 36 * (1 - local), image=imagem, tags='icone')
 
 
 def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, icone=None):
-    """Cartão de resumo. Com `icone`, a decoração gira em torno do ícone da compra."""
+    """Cartão de resumo. Com `icone`, a decoração é o ícone da compra em marca d'água."""
     if tinta(cor) != '#ffffff':
         cor = misturar(cor, BG, .70)
     ink = TEXT
@@ -196,7 +182,7 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, 
                            smooth=True,splinesteps=20,fill=cor,outline='')
         mistura = misturar(cor, ink, .18)
         if icone:
-            pedra_na_agua(box, w, h, cor, ink, icone, e)
+            marca_dagua(box, w, h, cor, ink, icone, e)
             cantos(box, w, h)
         else:
             ondas_do_canto(box, w, h, cor, mistura, e)
