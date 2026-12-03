@@ -10,5 +10,6 @@
     "ui": "regular (botões e navegação)"
   },
   "observacao": "Os ids do catálogo continuam os mesmos de antes, para que compras já salvas mantenham o ícone; o campo 'phosphor' diz qual desenho é usado.",
-  "ajuste": "Nos ícones de compra (png/ e svg/) o preenchimento do duotone passou de opacity 0.2 para 0.4, para aparecer no tamanho da lista."
+  "ajuste": "Nos ícones de compra (png/ e svg/) o preenchimento do duotone passou de opacity 0.2 para 0.4, para aparecer no tamanho da lista.",
+  "png-grande": "Os mesmos desenhos duotone de svg/ rasterizados em 256 px (só o canal alfa), para o ícone grande em marca d'água no cartão da compra."
 }

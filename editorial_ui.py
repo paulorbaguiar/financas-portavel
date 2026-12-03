@@ -2,7 +2,7 @@
 import time
 import tkinter as tk
 from acentos import CORES, tinta
-from icones_compras import foto
+from icones_compras import foto, foto_grande, validar_icone
 from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto
 from movimento import palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
@@ -111,14 +111,60 @@ def riscar(divisor, atraso):
     tween(divisor, 0.5, quadro, PADRAO, atraso=atraso, imediato=False)
 
 
-def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
+def cantos(box, w, h, cor_fora=BG, r=14):
+    """Tampa o que a decoração vaza pelos cantos arredondados do cartão.
+
+    Usa a mesma curva do polígono suavizado do Tk: uma quadrática entre os
+    pontos médios de cada lado do canto, com o vértice como controle."""
+    m = r/2
+    for vx, vy, ax, ay, bx, by in ((w, 0, w-m, 0, w, m), (w, h, w, h-m, w-m, h),
+                                   (0, h, m, h, 0, h-m), (0, 0, 0, m, m, 0)):
+        pontos = [vx, vy]
+        for k in range(13):
+            t = k/12
+            pontos += [(1-t)**2*ax + 2*(1-t)*t*vx + t*t*bx, (1-t)**2*ay + 2*(1-t)*t*vy + t*t*by]
+        box.create_polygon(*pontos, fill=cor_fora, outline='')
+
+
+def ondas_do_canto(box, w, h, cor, mistura, e):
+    """Decoração padrão: arcos que se abrem um a um, como ondas saindo do canto."""
+    raios = list(range(45, min(w//3, 330), 14))
+    for n, raio in enumerate(raios):
+        local = max(0.0, min(1.0, e * 1.8 - n * 0.045))
+        if local <= 0:
+            continue
+        extensao = 88 * quartica(local)
+        cor_arco = misturar(cor, mistura, min(1.0, local * 1.4))
+        box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91 + 88 - extensao,
+                       extent=extensao, style='arc', outline=cor_arco)
+
+
+def marca_dagua(box, w, h, cor, ink, icone, e):
+    """O ícone da compra grande e inclinado no canto, cortado pela borda.
+    Na entrada ele sobe um pouco e acende."""
+    local = quartica(max(0.0, min(1.0, e * 1.6)))
+    tom = round(local * 8) / 8  # Poucos tons para não encher o cache.
+    if tom <= 0:
+        return
+    imagem = foto_grande(box, icone, 236, misturar(cor, ink, .17 * tom), giro=-14)
+    box.create_image(w - 140, h - 30 + 36 * (1 - local), image=imagem, tags='icone')
+
+
+def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, icone=None):
+    """Cartão de resumo. Com `icone`, a decoração é o ícone da compra em marca d'água."""
     if tinta(cor) != '#ffffff':
         cor = misturar(cor, BG, .70)
     ink = TEXT
+    if icone is not None:
+        try:
+            icone = validar_icone(icone) or 'package'
+        except ValueError:
+            icone = None  # Ícone desconhecido: fica a decoração padrão.
     box = tk.Canvas(parent, bg=BG, height=146 if contexto or progresso is not None else 100, bd=0, highlightthickness=0)
     box.pack(fill='x', pady=(2, 16))
     box.valor_final = valor
     box.valor_exibido = valor
+    box.icone = icone
     box.entrada = 0.0 if not getattr(box._root(), 'movimento_reduzido', False) else 1.0
     box.tamanho = None
     contar_valor(box, rotulo, valor)
@@ -134,17 +180,12 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
         r=14
         box.create_polygon(r,0,w-r,0,w,0,w,r,w,h-r,w,h,w-r,h,r,h,0,h,0,h-r,0,r,0,0,
                            smooth=True,splinesteps=20,fill=cor,outline='')
-        mistura = '#' + ''.join(f'{round(int(cor[i:i+2], 16)*.82 + int(ink[i:i+2], 16)*.18):02x}' for i in (1, 3, 5))
-        # Entrada: os arcos se abrem um a um, como ondas saindo do canto.
-        raios = list(range(45, min(w//3, 330), 14))
-        for n, raio in enumerate(raios):
-            local = max(0.0, min(1.0, e * 1.8 - n * 0.045))
-            if local <= 0:
-                continue
-            extensao = 88 * quartica(local)
-            cor_arco = misturar(cor, mistura, min(1.0, local * 1.4))
-            box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91 + 88 - extensao,
-                           extent=extensao, style='arc', outline=cor_arco)
+        mistura = misturar(cor, ink, .18)
+        if icone:
+            marca_dagua(box, w, h, cor, ink, icone, e)
+            cantos(box, w, h)
+        else:
+            ondas_do_canto(box, w, h, cor, mistura, e)
         texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
         box.create_text(24, 21, text=rotulo, fill=texto_cor, anchor='w', font=('Helvetica', 13))
         box.create_text(22, 64, text=box.valor_exibido, fill=texto_cor, anchor='w', font=('Georgia', 36), tags='valor')
@@ -168,6 +209,7 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None):
             return
         tween(box, 1.1, aplicar, lambda t: t, atraso=atraso)
     palco(box).entrar(box, entrar)
+    return box
 
 
 class Lista(Frame):
