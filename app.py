@@ -914,7 +914,7 @@ class Aplicativo:
         texto(grid,'Ícone',size=12,bold=True).grid(row=6,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['icone']=CampoIcone(grid,valores['icone'])
         self.campos['icone'].grid(row=6,column=1,sticky='w',pady=10)
-        self.ajuda_formulario('Sem juros? Deixe o total com juros vazio.\nOs valores usam o formato 1.500,50.\nParcelas pagas são preservadas; alterações de valores ou prazo recalculam as pendentes.\nEscolha um ícone da biblioteca Tabler. A coleção está disponível sem internet.')
+        self.ajuda_formulario('Sem juros? Deixe o total com juros vazio.\nOs valores usam o formato 1.500,50.\nParcelas pagas são preservadas; alterações de valores ou prazo recalculam as pendentes.\nEscolha um ícone da biblioteca Phosphor. A coleção está disponível sem internet.')
         texto(grid,'Cor',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['accent']=CampoCor(grid,valores.get('accent','Branco'))
         self.campos['accent'].grid(row=7,column=1,sticky='ew',pady=10)
