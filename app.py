@@ -942,7 +942,7 @@ class Aplicativo:
         self.cabecalho(c['descricao'],voltar=self.home,
             acao=None if c['cancelada'] else ('Editar compra',lambda:self.formulario_compra(identificador)),
             info=lambda:self.sobre_compra(identificador))
-        destaque(self.page,'Saldo restante',moeda(r['saldo']),r['situacao'],CORES[c['accent']])
+        destaque(self.page,'Saldo restante',moeda(r['saldo']),r['situacao'],CORES[c['accent']],icone=c['icone'])
         detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos'])),
             ('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id']))])
         box=self.painel()
@@ -991,7 +991,7 @@ class Aplicativo:
         c=next(c for c in self.banco.listar() if c['id']==self.compra_id)
         self.cabecalho(f'Parcela {p["numero"]} de {c["quantidade"]}',c['descricao'],lambda:self.voltar_detalhe('parcela',identificador,lambda:self.compra(p['compra_id'])),info=lambda:self.sobre_parcela(identificador))
         estado='Cancelada' if c['cancelada'] and not p['data_pagamento'] else situacao(p)
-        destaque(self.page,'Valor da parcela',moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),CORES[c['accent']])
+        destaque(self.page,'Valor da parcela',moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),CORES[c['accent']],icone=c['icone'])
         if p['data_pagamento']:
             detalhes_em_lista(self.page,[('Valor pago',moeda(p['valor_pago'])),('Data de pagamento',self.data(p['data_pagamento'])),('Desconto',moeda(p['valor']-p['valor_pago']))])
         if c['cancelada']:
