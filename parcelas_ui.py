@@ -1,4 +1,5 @@
 from datetime import date
+import fonte
 import sqlite3
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -16,7 +17,7 @@ class TelaParcelas:
         self.janela.grab_set()
         corpo = ttk.Frame(self.janela, padding=18)
         corpo.pack(fill='both', expand=True)
-        ttk.Label(corpo, text=compra['descricao'], font=('Segoe UI', 15, 'bold')).pack(anchor='w')
+        ttk.Label(corpo, text=compra['descricao'], font=(fonte.FAMILIA, 15, 'bold')).pack(anchor='w')
         self.resumo = ttk.Label(corpo)
         self.resumo.pack(anchor='w', pady=10)
         area = ttk.Frame(corpo)

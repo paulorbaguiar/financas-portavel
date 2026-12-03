@@ -1,4 +1,5 @@
 """Finanças locais: consultas em cards e formulários em janelas separadas."""
+import fonte
 import os
 import json
 import sqlite3
@@ -305,7 +306,7 @@ class Aplicativo:
         self.sidebar.pack(fill='x')
         self.marca=Marca(self.sidebar,lado=30,bg=BG,ao_clicar=self.tocar_abertura)
         self.marca.pack(side='left',padx=(0,8))
-        self.titulo=tk.Label(self.sidebar,text='finanças.',font=('Georgia',24,'italic'),fg=TEXT,bg=BG)
+        self.titulo=tk.Label(self.sidebar,text='finanças.',font=(fonte.SERIFA,24,'italic'),fg=TEXT,bg=BG)
         self.titulo.pack(side='left',padx=(0,32))
         self.nav_buttons={}
         self.secao_selecionada=None
@@ -496,7 +497,7 @@ class Aplicativo:
         if extra: IconButton(topo,extra[0],extra[1],extra[2]).pack(side='right',padx=(0,8))
         if modo: self.alternador(topo,*modo)
         label=texto(self.page,titulo,size=30,bold=True,justify='left',anchor='w',wraplength=800)
-        label.configure(font=('Georgia',28))
+        label.configure(font=(fonte.SERIFA,28))
         label.pack(fill='x',padx=20,pady=(14,10 if subtitulo else 28))
         def ajustar_titulo(event):
             if event.width!=int(str(label.cget('wraplength'))):
@@ -534,7 +535,7 @@ class Aplicativo:
         hoje=date.today()
         periodo=self.periodo_inicio
         topo=Frame(self.page);topo.pack(fill='x',pady=(0,12))
-        tk.Label(topo,text='Visão geral',font=('Georgia',30),bg=BG,fg=TEXT).pack(side='left')
+        tk.Label(topo,text='Visão geral',font=(fonte.SERIFA,30),bg=BG,fg=TEXT).pack(side='left')
         anos={hoje.year-1,hoje.year,hoje.year+1,periodo.year}
         for linha in self.banco.conexao.execute("""
                 SELECT substr(data_compra,1,4) FROM compras UNION SELECT substr(vencimento,1,4) FROM parcelas

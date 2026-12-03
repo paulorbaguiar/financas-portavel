@@ -4,6 +4,7 @@ Tudo é desenhado em um único Canvas e redesenhado a cada quadro enquanto há
 movimento; parado, o carrossel não consome nada. As posições vêm do tempo
 decorrido, então quadros atrasados não deixam a animação mais lenta.
 """
+import fonte
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -19,7 +20,6 @@ from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox,
 
 SEM_CARTAO = '#5b5852'
 SOMBRA = '#161615'
-FONTE = 'Helvetica'
 
 
 def limitar(valor, minimo=0.0, maximo=1.0):
@@ -52,7 +52,7 @@ def fonte_cartao(canvas, tamanho, peso='normal'):
     cache = canvas.__dict__.setdefault('_fontes_cartao', {})
     chave = (tamanho, peso)
     if chave not in cache:
-        cache[chave] = tkfont.Font(canvas, family=FONTE, size=tamanho, weight=peso)
+        cache[chave] = tkfont.Font(canvas, family=fonte.FAMILIA, size=tamanho, weight=peso)
     return cache[chave]
 
 
@@ -84,7 +84,7 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
         s, espessura, meio = 15*k, max(1.5, 2.6*k), cy - altura*.09
         canvas.create_line(cx-s, meio, cx+s, meio, fill=tom(TEXT), width=espessura, capstyle='round')
         canvas.create_line(cx, meio-s, cx, meio+s, fill=tom(TEXT), width=espessura, capstyle='round')
-        canvas.create_text(cx, cy + altura*.2, text='Novo cartão', fill=tom(MUTED), font=(FONTE, px(15), 'bold'))
+        canvas.create_text(cx, cy + altura*.2, text='Novo cartão', fill=tom(MUTED), font=(fonte.FAMILIA, px(15), 'bold'))
         return
     base = cor_do_grupo(grupo)
     tinta_cartao = tinta(base)
@@ -113,9 +113,9 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
         return
     secundaria = tom(misturar(tinta_cartao, base, .28))
     canvas.create_text(x1 + largura*.085, y1 + altura*.17, text=grupo.get('resumo', ''), anchor='w',
-                       fill=secundaria, font=(FONTE, px(12)))
+                       fill=secundaria, font=(fonte.FAMILIA, px(12)))
     canvas.create_text(x2 - largura*.085, y1 + altura*.17, text='finanças.', anchor='e',
-                       fill=tom(tinta_cartao), font=('Georgia', px(15), 'italic'))
+                       fill=tom(tinta_cartao), font=(fonte.SERIFA, px(15), 'italic'))
     margem = largura * .085
     limite_nome = largura - 2 * margem
     if grupo.get('valor'):
@@ -167,8 +167,8 @@ class Carrossel(tk.Canvas):
         self.esperando = None
         self.altura = 0
         self.alvos = []
-        self.fonte_titulo = tkfont.Font(self, family=FONTE, size=-15, weight='bold')
-        self.fonte_nota = tkfont.Font(self, family=FONTE, size=-12)
+        self.fonte_titulo = tkfont.Font(self, family=fonte.FAMILIA, size=-15, weight='bold')
+        self.fonte_nota = tkfont.Font(self, family=fonte.FAMILIA, size=-12)
         self.cortes = {}
         self.reduzido = getattr(self._root(), 'movimento_reduzido', False)
         self.bind('<Configure>', lambda e: self.animar())
@@ -501,7 +501,7 @@ class Carrossel(tk.Canvas):
         tom = lambda c: misturar(c, BG, apagar) if apagar > 0 else c
         if item.get('vazio'):
             self.create_text((x1 + x2)/2, y + self.LINHA/2, text=item['titulo'], fill=tom(MUTED),
-                             font=(FONTE, -14))
+                             font=(fonte.FAMILIA, -14))
             return
         acesa = self.realce.get(('linha', id(linha)), 0.0)
         fundo_linha = misturar(cor, BG, .86 - .08 * acesa)
@@ -680,7 +680,7 @@ class AlternadorModo(tk.Canvas):
             cor = misturar(TEXT, BG, proximidade)
             cx = 6 + segmento * (i + .5)
             self.create_image(cx - 26, h/2, image=self.icones[(icone, BG if proximidade > .5 else TEXT)])
-            self.create_text(cx - 12, h/2, text=rotulo, anchor='w', fill=cor, font=('Segoe UI', 10, 'bold'))
+            self.create_text(cx - 12, h/2, text=rotulo, anchor='w', fill=cor, font=(fonte.FAMILIA, 10, 'bold'))
 
     def trocar(self, modo):
         if modo == self.modo:

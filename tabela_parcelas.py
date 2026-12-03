@@ -1,4 +1,5 @@
 """Parcelas em lista, com acesso direto aos detalhes."""
+import fonte
 import tkinter as tk
 from datetime import date
 
@@ -58,7 +59,7 @@ class TabelaParcelas(Frame):
         self.columnconfigure(0, weight=1)
 
         for titulo in self.TITULOS:
-            texto = self.cabecalho.create_text(0, 0, text=titulo, fill=TEXT, font=('Segoe UI',10,'bold'))
+            texto = self.cabecalho.create_text(0, 0, text=titulo, fill=TEXT, font=(fonte.FAMILIA,10,'bold'))
             self.colunas.append(texto)
 
         hoje = date.today().isoformat()
@@ -85,7 +86,7 @@ class TabelaParcelas(Frame):
             valores = (p['numero'], self.data(p['vencimento']), moeda(p['valor']), estado, self.data(p['data_pagamento']))
             textos = [
                 self.corpo.create_text(0, 0, text=valor, fill=cor if coluna == 3 else MUTED if coluna == 4 else TEXT,
-                                       font=('Segoe UI',11,'bold' if coluna == 0 else 'normal'), tags=(tag,'detalhe'))
+                                       font=(fonte.FAMILIA,11,'bold' if coluna == 0 else 'normal'), tags=(tag,'detalhe'))
                 for coluna, valor in enumerate(valores)
             ]
             self.linhas.append((divisor, textos))

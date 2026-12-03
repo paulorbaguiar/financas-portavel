@@ -1,3 +1,4 @@
+import fonte
 import tkinter as tk
 from tkinter import ttk
 from datetime import date
@@ -16,7 +17,7 @@ class Painel:
         self.janela.grab_set()
         corpo = ttk.Frame(self.janela, padding=16)
         corpo.pack(fill='both', expand=True)
-        ttk.Label(corpo, text='Resumo financeiro', font=('Segoe UI', 18, 'bold')).pack(anchor='w')
+        ttk.Label(corpo, text='Resumo financeiro', font=(fonte.FAMILIA, 18, 'bold')).pack(anchor='w')
         self.indicadores = ttk.Frame(corpo)
         self.indicadores.pack(fill='x', pady=10)
         self.alerta = ttk.Label(corpo)
@@ -62,7 +63,7 @@ class Painel:
             self.indicadores.columnconfigure(coluna, weight=1)
             caixa = ttk.LabelFrame(self.indicadores, text=rotulo, padding=8)
             caixa.grid(row=indice // 4, column=coluna, sticky='ew', padx=4, pady=4)
-            ttk.Label(caixa, text=valor, font=('Segoe UI', 14, 'bold')).pack(anchor='w')
+            ttk.Label(caixa, text=valor, font=(fonte.FAMILIA, 14, 'bold')).pack(anchor='w')
         self.alerta.configure(text=f'Quitadas: {r["quitadas"]} (antecipadas: {r["antecipadas"]}) • Vencidas: {r["vencidas"]} — {moeda(r["valor_vencido"])}\nVencem de hoje até daqui a 30 dias: {r["proximas"]} — {moeda(r["valor_proximo"])}')
         for tabela in (self.compras, self.meses):
             for item in tabela.get_children():

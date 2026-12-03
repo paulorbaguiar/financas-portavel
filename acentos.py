@@ -1,4 +1,5 @@
 """Cores de cartas; os nomes legados continuam válidos no banco local."""
+import fonte
 import colorsys
 
 PASTEIS = {
@@ -64,7 +65,7 @@ class CampoCor:
                 ImageDraw.Draw(imagem).rounded_rectangle((3,3,230,122),radius=33,fill=base,outline=detalhe,width=4)
                 self.amostra.foto=ImageTk.PhotoImage(imagem.resize((78,42),Image.Resampling.LANCZOS),master=self.amostra)
                 self.amostra.create_image(0,0,anchor='nw',image=self.amostra.foto)
-                self.amostra.create_text(28,21,text='Aa',fill=tinta(base),font=('Segoe UI',13,'bold'))
+                self.amostra.create_text(28,21,text='Aa',fill=tinta(base),font=(fonte.FAMILIA,13,'bold'))
                 self.amostra.create_oval(50,11,68,30,fill=detalhe,outline='')
             def get(self):return self.valor.get()
             def set(self,nome):self.valor.set(validar_cor(nome))
