@@ -1,4 +1,4 @@
-"""Catálogo Tabler local e seletor de ícones; sem rede ou SVG em execução."""
+"""Catálogo Phosphor local (estilo duotone) e seletor de ícones; sem rede ou SVG em execução."""
 import json
 import math
 import unicodedata
@@ -9,7 +9,7 @@ from tkinter import ttk
 from PIL import Image, ImageTk
 from material_ui import Frame, Popup, IconButton, texto, fundo, TEXT, MUTED, INSET, EDGE, HOVER
 
-PASTA=Path(__file__).resolve().parent/'recursos'/'tabler'
+PASTA=Path(__file__).resolve().parent/'recursos'/'phosphor'
 
 
 @lru_cache(maxsize=1)
@@ -139,7 +139,7 @@ class SeletorIcones(Popup):
         for n,icone in enumerate(trecho):
             ItemIcone(self.grade,icone,icone['id']==self.selecionado,self.escolher).grid(row=n//5,column=n%5,sticky='ew',padx=3,pady=3)
         if not trecho:texto(self.grade,'Nenhum ícone encontrado.').grid(row=0,column=0,columnspan=5,pady=20)
-        self.resumo.configure(text=f'{len(self.resultados)} ícones · Tabler Icons · MIT · disponível sem internet')
+        self.resumo.configure(text=f'{len(self.resultados)} ícones · Phosphor Icons · MIT · disponível sem internet')
         self.contador.configure(text=f'{self.indice+1} / {max(1,math.ceil(len(self.resultados)/self.POR_PAGINA))}')
         self.canvas.yview_moveto(0)
 

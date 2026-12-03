@@ -33,6 +33,16 @@ class IconesComprasTests(unittest.TestCase):
                 self.assertEqual(img.size,(96,96))
                 self.assertEqual(img.mode,'RGBA')
 
+    def test_phosphor_cobre_catalogo_e_interface(self):
+        from icones_ui import PASTA as UI, desenhar
+        self.assertIn('Phosphor',(PASTA/'LICENSE.txt').read_text(encoding='utf-8'))
+        self.assertTrue(all(i.get('phosphor') for i in catalogo()))
+        for nome in ('wallet','repeat','calendar','plus','eye','eye-closed','back','next','edit','more',
+                     'check','close','undo','image','card','list','receipt','info'):
+            self.assertTrue((UI/f'{nome}.png').exists(),nome)
+            self.assertEqual(desenhar(nome,20,'#ffffff').size,(20,20))
+        self.assertEqual(desenhar('nao-existe',18).size,(18,18))
+
     def test_migracao_preserva_compra_parcelas_e_pagamentos(self):
         p=self.banco.parcelas(self.i)[0]
         self.banco.pagar(p['id'],'02/01/2026','35')

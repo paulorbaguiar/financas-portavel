@@ -1,0 +1,680 @@
+[
+ {
+  "id": "desk",
+  "nome": "Mesa",
+  "categoria": "Casa",
+  "phosphor": "desk"
+ },
+ {
+  "id": "armchair",
+  "nome": "Poltrona e cadeira",
+  "categoria": "Casa",
+  "phosphor": "armchair"
+ },
+ {
+  "id": "chair-director",
+  "nome": "Cadeira",
+  "categoria": "Casa",
+  "phosphor": "chair"
+ },
+ {
+  "id": "sofa",
+  "nome": "Sofá",
+  "categoria": "Casa",
+  "phosphor": "couch"
+ },
+ {
+  "id": "bed",
+  "nome": "Cama",
+  "categoria": "Casa",
+  "phosphor": "bed"
+ },
+ {
+  "id": "lamp",
+  "nome": "Luminária",
+  "categoria": "Casa",
+  "phosphor": "lamp"
+ },
+ {
+  "id": "lamp-2",
+  "nome": "Abajur",
+  "categoria": "Casa",
+  "phosphor": "lamp-pendant"
+ },
+ {
+  "id": "fridge",
+  "nome": "Geladeira",
+  "categoria": "Casa",
+  "phosphor": "snowflake"
+ },
+ {
+  "id": "microwave",
+  "nome": "Micro-ondas",
+  "categoria": "Casa",
+  "phosphor": "oven"
+ },
+ {
+  "id": "wash-machine",
+  "nome": "Máquina de lavar",
+  "categoria": "Casa",
+  "phosphor": "washing-machine"
+ },
+ {
+  "id": "tools-kitchen-2",
+  "nome": "Utensílios de cozinha",
+  "categoria": "Casa",
+  "phosphor": "fork-knife"
+ },
+ {
+  "id": "coffee",
+  "nome": "Cafeteira",
+  "categoria": "Casa",
+  "phosphor": "coffee"
+ },
+ {
+  "id": "cup",
+  "nome": "Copo",
+  "categoria": "Casa",
+  "phosphor": "pint-glass"
+ },
+ {
+  "id": "bottle",
+  "nome": "Garrafa",
+  "categoria": "Casa",
+  "phosphor": "beer-bottle"
+ },
+ {
+  "id": "blender",
+  "nome": "Panelas",
+  "categoria": "Casa",
+  "phosphor": "cooking-pot"
+ },
+ {
+  "id": "vacuum-cleaner",
+  "nome": "Aspirador",
+  "categoria": "Casa",
+  "phosphor": "broom"
+ },
+ {
+  "id": "air-conditioning",
+  "nome": "Ar-condicionado",
+  "categoria": "Casa",
+  "phosphor": "wind"
+ },
+ {
+  "id": "propeller",
+  "nome": "Ventilador",
+  "categoria": "Casa",
+  "phosphor": "fan"
+ },
+ {
+  "id": "home",
+  "nome": "Casa",
+  "categoria": "Casa",
+  "phosphor": "house"
+ },
+ {
+  "id": "plant",
+  "nome": "Planta",
+  "categoria": "Casa",
+  "phosphor": "potted-plant"
+ },
+ {
+  "id": "flower",
+  "nome": "Flores",
+  "categoria": "Casa",
+  "phosphor": "flower-tulip"
+ },
+ {
+  "id": "device-laptop",
+  "nome": "Notebook",
+  "categoria": "Eletrônicos",
+  "phosphor": "laptop"
+ },
+ {
+  "id": "device-desktop",
+  "nome": "Computador e monitor",
+  "categoria": "Eletrônicos",
+  "phosphor": "desktop"
+ },
+ {
+  "id": "device-mobile",
+  "nome": "Celular",
+  "categoria": "Eletrônicos",
+  "phosphor": "device-mobile"
+ },
+ {
+  "id": "device-tablet",
+  "nome": "Tablet",
+  "categoria": "Eletrônicos",
+  "phosphor": "device-tablet"
+ },
+ {
+  "id": "device-tv",
+  "nome": "Televisão",
+  "categoria": "Eletrônicos",
+  "phosphor": "television"
+ },
+ {
+  "id": "device-watch",
+  "nome": "Relógio inteligente",
+  "categoria": "Eletrônicos",
+  "phosphor": "watch"
+ },
+ {
+  "id": "camera",
+  "nome": "Câmera",
+  "categoria": "Eletrônicos",
+  "phosphor": "camera"
+ },
+ {
+  "id": "headphones",
+  "nome": "Fones de ouvido",
+  "categoria": "Eletrônicos",
+  "phosphor": "headphones"
+ },
+ {
+  "id": "headset",
+  "nome": "Headset",
+  "categoria": "Eletrônicos",
+  "phosphor": "headset"
+ },
+ {
+  "id": "device-speaker",
+  "nome": "Caixa de som",
+  "categoria": "Eletrônicos",
+  "phosphor": "speaker-hifi"
+ },
+ {
+  "id": "keyboard",
+  "nome": "Teclado",
+  "categoria": "Eletrônicos",
+  "phosphor": "keyboard"
+ },
+ {
+  "id": "mouse",
+  "nome": "Mouse",
+  "categoria": "Eletrônicos",
+  "phosphor": "mouse"
+ },
+ {
+  "id": "printer",
+  "nome": "Impressora",
+  "categoria": "Eletrônicos",
+  "phosphor": "printer"
+ },
+ {
+  "id": "router",
+  "nome": "Roteador",
+  "categoria": "Eletrônicos",
+  "phosphor": "wifi-high"
+ },
+ {
+  "id": "device-gamepad-2",
+  "nome": "Controle de videogame",
+  "categoria": "Eletrônicos",
+  "phosphor": "game-controller"
+ },
+ {
+  "id": "battery-charging",
+  "nome": "Bateria e carregador",
+  "categoria": "Eletrônicos",
+  "phosphor": "battery-charging"
+ },
+ {
+  "id": "cpu",
+  "nome": "Processador",
+  "categoria": "Eletrônicos",
+  "phosphor": "cpu"
+ },
+ {
+  "id": "device-usb",
+  "nome": "Pendrive",
+  "categoria": "Eletrônicos",
+  "phosphor": "usb"
+ },
+ {
+  "id": "plug",
+  "nome": "Tomada e cabo",
+  "categoria": "Eletrônicos",
+  "phosphor": "plug"
+ },
+ {
+  "id": "microphone",
+  "nome": "Microfone",
+  "categoria": "Eletrônicos",
+  "phosphor": "microphone"
+ },
+ {
+  "id": "disc",
+  "nome": "Disco",
+  "categoria": "Eletrônicos",
+  "phosphor": "disc"
+ },
+ {
+  "id": "music",
+  "nome": "Música",
+  "categoria": "Eletrônicos",
+  "phosphor": "music-notes"
+ },
+ {
+  "id": "guitar-pick",
+  "nome": "Guitarra e acessórios",
+  "categoria": "Eletrônicos",
+  "phosphor": "guitar"
+ },
+ {
+  "id": "shirt",
+  "nome": "Camisa e camiseta",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "t-shirt"
+ },
+ {
+  "id": "hanger",
+  "nome": "Roupas",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "coat-hanger"
+ },
+ {
+  "id": "shoe",
+  "nome": "Sapato e tênis",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "sneaker"
+ },
+ {
+  "id": "tie",
+  "nome": "Roupa social",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "dress"
+ },
+ {
+  "id": "sock",
+  "nome": "Meias",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "sock"
+ },
+ {
+  "id": "cap-rounded",
+  "nome": "Boné",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "baseball-cap"
+ },
+ {
+  "id": "backpack",
+  "nome": "Mochila",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "backpack"
+ },
+ {
+  "id": "eyeglass",
+  "nome": "Óculos",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "eyeglasses"
+ },
+ {
+  "id": "sunglasses",
+  "nome": "Óculos de sol",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "sunglasses"
+ },
+ {
+  "id": "jacket",
+  "nome": "Jaqueta",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "hoodie"
+ },
+ {
+  "id": "diamond",
+  "nome": "Joias",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "diamond"
+ },
+ {
+  "id": "perfume",
+  "nome": "Perfume",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "drop"
+ },
+ {
+  "id": "shopping-bag",
+  "nome": "Bolsa",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "shopping-bag"
+ },
+ {
+  "id": "umbrella",
+  "nome": "Guarda-chuva",
+  "categoria": "Roupas e acessórios",
+  "phosphor": "umbrella"
+ },
+ {
+  "id": "pill",
+  "nome": "Medicamento",
+  "categoria": "Saúde e esporte",
+  "phosphor": "pill"
+ },
+ {
+  "id": "first-aid-kit",
+  "nome": "Primeiros socorros",
+  "categoria": "Saúde e esporte",
+  "phosphor": "first-aid-kit"
+ },
+ {
+  "id": "stethoscope",
+  "nome": "Saúde",
+  "categoria": "Saúde e esporte",
+  "phosphor": "stethoscope"
+ },
+ {
+  "id": "heart",
+  "nome": "Cuidados pessoais",
+  "categoria": "Saúde e esporte",
+  "phosphor": "heart"
+ },
+ {
+  "id": "barbell",
+  "nome": "Academia e musculação",
+  "categoria": "Saúde e esporte",
+  "phosphor": "barbell"
+ },
+ {
+  "id": "bike",
+  "nome": "Bicicleta",
+  "categoria": "Saúde e esporte",
+  "phosphor": "bicycle"
+ },
+ {
+  "id": "ball-football",
+  "nome": "Futebol",
+  "categoria": "Saúde e esporte",
+  "phosphor": "soccer-ball"
+ },
+ {
+  "id": "run",
+  "nome": "Corrida",
+  "categoria": "Saúde e esporte",
+  "phosphor": "person-simple-run"
+ },
+ {
+  "id": "yoga",
+  "nome": "Yoga",
+  "categoria": "Saúde e esporte",
+  "phosphor": "person-simple-tai-chi"
+ },
+ {
+  "id": "swimming",
+  "nome": "Natação",
+  "categoria": "Saúde e esporte",
+  "phosphor": "person-simple-swim"
+ },
+ {
+  "id": "ball-basketball",
+  "nome": "Basquete",
+  "categoria": "Saúde e esporte",
+  "phosphor": "basketball"
+ },
+ {
+  "id": "ball-tennis",
+  "nome": "Tênis",
+  "categoria": "Saúde e esporte",
+  "phosphor": "tennis-ball"
+ },
+ {
+  "id": "brush",
+  "nome": "Escova e higiene",
+  "categoria": "Saúde e esporte",
+  "phosphor": "tooth"
+ },
+ {
+  "id": "razor",
+  "nome": "Barbeador e secador",
+  "categoria": "Saúde e esporte",
+  "phosphor": "hair-dryer"
+ },
+ {
+  "id": "books",
+  "nome": "Livros",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "books"
+ },
+ {
+  "id": "book",
+  "nome": "Livro",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "book"
+ },
+ {
+  "id": "school",
+  "nome": "Estudo",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "graduation-cap"
+ },
+ {
+  "id": "briefcase",
+  "nome": "Trabalho",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "briefcase"
+ },
+ {
+  "id": "pencil",
+  "nome": "Material escolar",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "pencil-simple"
+ },
+ {
+  "id": "palette",
+  "nome": "Pintura",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "palette"
+ },
+ {
+  "id": "tools",
+  "nome": "Ferramentas",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "toolbox"
+ },
+ {
+  "id": "scissors",
+  "nome": "Tesoura",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "scissors"
+ },
+ {
+  "id": "hammer",
+  "nome": "Martelo",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "hammer"
+ },
+ {
+  "id": "hammer-drill",
+  "nome": "Furadeira",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "screwdriver"
+ },
+ {
+  "id": "tool",
+  "nome": "Chaves e ferramentas",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "wrench"
+ },
+ {
+  "id": "paint",
+  "nome": "Tinta",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "paint-roller"
+ },
+ {
+  "id": "notebook",
+  "nome": "Caderno",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "notebook"
+ },
+ {
+  "id": "calculator",
+  "nome": "Calculadora",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "calculator"
+ },
+ {
+  "id": "folder",
+  "nome": "Organização de documentos",
+  "categoria": "Trabalho e estudo",
+  "phosphor": "folder"
+ },
+ {
+  "id": "car",
+  "nome": "Carro",
+  "categoria": "Transporte e lazer",
+  "phosphor": "car"
+ },
+ {
+  "id": "motorbike",
+  "nome": "Moto",
+  "categoria": "Transporte e lazer",
+  "phosphor": "motorcycle"
+ },
+ {
+  "id": "plane",
+  "nome": "Viagem de avião",
+  "categoria": "Transporte e lazer",
+  "phosphor": "airplane-tilt"
+ },
+ {
+  "id": "luggage",
+  "nome": "Mala de viagem",
+  "categoria": "Transporte e lazer",
+  "phosphor": "suitcase-rolling"
+ },
+ {
+  "id": "ticket",
+  "nome": "Ingresso",
+  "categoria": "Transporte e lazer",
+  "phosphor": "ticket"
+ },
+ {
+  "id": "beach",
+  "nome": "Praia",
+  "categoria": "Transporte e lazer",
+  "phosphor": "umbrella-simple"
+ },
+ {
+  "id": "tent",
+  "nome": "Acampamento",
+  "categoria": "Transporte e lazer",
+  "phosphor": "tent"
+ },
+ {
+  "id": "balloon",
+  "nome": "Festa",
+  "categoria": "Transporte e lazer",
+  "phosphor": "balloon"
+ },
+ {
+  "id": "gift",
+  "nome": "Presente",
+  "categoria": "Transporte e lazer",
+  "phosphor": "gift"
+ },
+ {
+  "id": "clock",
+  "nome": "Relógio",
+  "categoria": "Transporte e lazer",
+  "phosphor": "clock"
+ },
+ {
+  "id": "vinyl",
+  "nome": "Disco de vinil",
+  "categoria": "Transporte e lazer",
+  "phosphor": "vinyl-record"
+ },
+ {
+  "id": "device-gamepad",
+  "nome": "Videogame",
+  "categoria": "Transporte e lazer",
+  "phosphor": "joystick"
+ },
+ {
+  "id": "package",
+  "nome": "Compra e encomenda",
+  "categoria": "Outros",
+  "phosphor": "package"
+ },
+ {
+  "id": "shopping-cart",
+  "nome": "Compras",
+  "categoria": "Outros",
+  "phosphor": "shopping-cart"
+ },
+ {
+  "id": "receipt",
+  "nome": "Serviço",
+  "categoria": "Outros",
+  "phosphor": "receipt"
+ },
+ {
+  "id": "credit-card",
+  "nome": "Cartão",
+  "categoria": "Outros",
+  "phosphor": "credit-card"
+ },
+ {
+  "id": "paw",
+  "nome": "Animais de estimação",
+  "categoria": "Outros",
+  "phosphor": "paw-print"
+ },
+ {
+  "id": "cat",
+  "nome": "Gato",
+  "categoria": "Outros",
+  "phosphor": "cat"
+ },
+ {
+  "id": "dog",
+  "nome": "Cachorro",
+  "categoria": "Outros",
+  "phosphor": "dog"
+ },
+ {
+  "id": "meat",
+  "nome": "Alimentação",
+  "categoria": "Outros",
+  "phosphor": "bowl-steam"
+ },
+ {
+  "id": "apple",
+  "nome": "Frutas",
+  "categoria": "Outros",
+  "phosphor": "orange"
+ },
+ {
+  "id": "burger",
+  "nome": "Hambúrguer",
+  "categoria": "Outros",
+  "phosphor": "hamburger"
+ },
+ {
+  "id": "pizza",
+  "nome": "Pizza",
+  "categoria": "Outros",
+  "phosphor": "pizza"
+ },
+ {
+  "id": "box",
+  "nome": "Caixa e organização",
+  "categoria": "Outros",
+  "phosphor": "cube"
+ },
+ {
+  "id": "building-store",
+  "nome": "Loja",
+  "categoria": "Outros",
+  "phosphor": "storefront"
+ },
+ {
+  "id": "wallet",
+  "nome": "Carteira",
+  "categoria": "Outros",
+  "phosphor": "wallet"
+ }
+]

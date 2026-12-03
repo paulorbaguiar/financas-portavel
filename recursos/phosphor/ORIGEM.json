@@ -1,0 +1,14 @@
+{
+  "biblioteca": "Phosphor Icons",
+  "versao": "2.1.1",
+  "licenca": "MIT",
+  "origem": "https://github.com/phosphor-icons/core",
+  "pacote": "https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz",
+  "sha256": "313332be6190b724da24107addd781799b48bf76b13963f24501112ffe1baadd",
+  "estilos": {
+    "png": "duotone (ícones de compra)",
+    "ui": "regular (botões e navegação)"
+  },
+  "observacao": "Os ids do catálogo continuam os mesmos de antes, para que compras já salvas mantenham o ícone; o campo 'phosphor' diz qual desenho é usado.",
+  "ajuste": "Nos ícones de compra (png/ e svg/) o preenchimento do duotone passou de opacity 0.2 para 0.4, para aparecer no tamanho da lista."
+}
