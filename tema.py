@@ -1,4 +1,5 @@
 """Componentes locais do tema Night Mode Purple, sem dependências extras."""
+import fonte
 import tkinter as tk
 from tkinter import ttk
 
@@ -15,13 +16,14 @@ BORDER = '#393044'
 
 def tema(root):
     root.configure(bg=BG)
-    root.option_add('*Font', ('Segoe UI', 11))
+    fonte.escolher(root)
+    root.option_add('*Font', (fonte.FAMILIA, 11))
     style = ttk.Style(root)
     style.theme_use('clam')
     style.configure('Treeview', background=SURFACE, fieldbackground=SURFACE,
-                    foreground=TEXT, rowheight=44, borderwidth=0, relief='flat', lightcolor=SURFACE, darkcolor=SURFACE, bordercolor=SURFACE, font=('Segoe UI', 11))
+                    foreground=TEXT, rowheight=44, borderwidth=0, relief='flat', lightcolor=SURFACE, darkcolor=SURFACE, bordercolor=SURFACE, font=(fonte.FAMILIA, 11))
     style.configure('Treeview.Heading', background=SURFACE2, foreground=MUTED,
-                    font=('Segoe UI', 10, 'bold'), relief='flat', padding=10)
+                    font=(fonte.FAMILIA, 10, 'bold'), relief='flat', padding=10)
     style.map('Treeview', background=[('selected', '#403052')], foreground=[('selected', TEXT)])
     style.map('Treeview.Heading', background=[('active', BORDER)])
     style.configure('Vertical.TScrollbar', background=BORDER, troughcolor=BG, borderwidth=0, arrowsize=12)
@@ -29,7 +31,7 @@ def tema(root):
 
 
 def label(parent, text='', size=11, bold=False, color=TEXT, bg=None, **kwargs):
-    return tk.Label(parent, text=text, font=('Segoe UI', size, 'bold' if bold else 'normal'),
+    return tk.Label(parent, text=text, font=(fonte.FAMILIA, size, 'bold' if bold else 'normal'),
                     fg=color, bg=bg or parent.cget('bg'), anchor='w', **kwargs)
 
 
@@ -80,7 +82,7 @@ class Button(tk.Canvas):
         roundrect(self, 2, 2, self.winfo_width()-4, 40, 22, fill=self.fill,
                   outline=TEXT if self.focus_get() == self else self.fill, width=2)
         self.create_text(self.winfo_width()/2, 22, text=self.text, fill=self.ink,
-                         font=('Segoe UI', 11, 'bold'))
+                         font=(fonte.FAMILIA, 11, 'bold'))
 
     def invoke(self, event=None):
         self.focus_set()

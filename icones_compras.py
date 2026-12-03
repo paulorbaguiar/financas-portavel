@@ -1,4 +1,5 @@
 """Catálogo Phosphor local (estilo duotone) e seletor de ícones; sem rede ou SVG em execução."""
+import fonte
 import json
 import math
 import unicodedata
@@ -110,7 +111,7 @@ class ItemIcone(tk.Canvas):
             smooth=True,splinesteps=20,fill=HOVER if self.hover or self.selecionado else INSET,
             outline=TEXT if self.focus_get()==self or self.selecionado else EDGE)
         self.create_image(w/2,29,image=self.imagem)
-        self.create_text(w/2,68,text=self.icone['nome'],width=max(1,w-12),justify='center',fill=TEXT,font=('Segoe UI',9))
+        self.create_text(w/2,68,text=self.icone['nome'],width=max(1,w-12),justify='center',fill=TEXT,font=(fonte.FAMILIA,9))
 
     def ativar(self,event=None):
         self.command(self.icone['id'])

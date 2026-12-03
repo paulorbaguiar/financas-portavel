@@ -3,6 +3,7 @@
 O efeito é desenhado localmente: não depende de transparência da janela nem
 captura o desktop. Os controles ttk mantêm edição, seleção e teclado nativos.
 """
+import fonte
 import tkinter as tk
 import time
 import subprocess
@@ -179,14 +180,15 @@ def aplicar(root):
         except (OSError,subprocess.TimeoutExpired):
             pass
     root.configure(bg=BG)
-    root.option_add('*Font', ('Segoe UI', 10))
+    fonte.escolher(root)
+    root.option_add('*Font', (fonte.FAMILIA, 10))
     root.option_add('*TCombobox*Listbox.background', INSET)
     root.option_add('*TCombobox*Listbox.foreground', TEXT)
     root.option_add('*TCombobox*Listbox.selectBackground', SELECTED)
     root.option_add('*TCombobox*Listbox.selectForeground', TEXT)
     style = ttk.Style(root)
     style.theme_use('clam')
-    style.configure('.', background=BG, foreground=TEXT, font=('Segoe UI',10))
+    style.configure('.', background=BG, foreground=TEXT, font=(fonte.FAMILIA,10))
     style.configure('TFrame', background=BG)
     style.configure('TLabel', background=BG, foreground=TEXT)
     style.configure('TLabelframe', background=BG, bordercolor=EDGE, relief='flat')
@@ -245,9 +247,9 @@ def superficie(width, height, pressed=False, background=BG, kind='card', hover=F
 
 class Letreiro(tk.Canvas):
     """Uma linha fixa; nomes maiores percorrem a largura sem alterar o layout."""
-    def __init__(self,parent,text,size=18,color=TEXT,family='Segoe UI',bold=True):
+    def __init__(self,parent,text,size=18,color=TEXT,family=None,bold=True):
         import tkinter.font as font
-        self.font=font.Font(family=family,size=size,weight='bold' if bold else 'normal')
+        self.font=font.Font(family=family or fonte.FAMILIA,size=size,weight='bold' if bold else 'normal')
         super().__init__(parent,bg=fundo(parent),width=1,
             height=self.font.metrics('linespace')+4,highlightthickness=0,bd=0)
         self.text=' '.join(text.split())
@@ -357,7 +359,7 @@ class Panel(tk.Canvas):
 class Button(tk.Canvas):
     def __init__(self, parent, text, command, width=None, icon=None, primary=False, icon_only=False,pill=False,fill=None,ink=None,hover_color=None):
         import tkinter.font as font
-        self.font = font.Font(family='Segoe UI', size=10, weight='bold')
+        self.font = font.Font(family=fonte.FAMILIA, size=10, weight='bold')
         self.text, self.command = text, command
         self.icon = icon or icone_da_acao(text)
         self.label = '' if icon_only else text.strip('＋‹› ').strip()
@@ -584,7 +586,7 @@ class IconButton(Button):
 def texto(parent, text='', size=10, bold=False, muted=False, **kwargs):
     return ttk.Label(parent, text=text, background=fundo(parent),
                      foreground=kwargs.pop('foreground', MUTED if muted else TEXT),
-                     font=('Segoe UI', size, 'bold' if bold else 'normal'), **kwargs)
+                     font=(fonte.FAMILIA, size, 'bold' if bold else 'normal'), **kwargs)
 
 
 def Icone(parent, nome, tamanho=28):
@@ -927,7 +929,7 @@ def controles_modernos(root, style):
     root.option_add('*TCombobox*Listbox.highlightThickness',0)
     root.option_add('*TCombobox*Listbox.relief','flat')
     root.option_add('*TCombobox*Listbox.selectBorderWidth',0)
-    root.option_add('*TCombobox*Listbox.font',('Segoe UI',11))
+    root.option_add('*TCombobox*Listbox.font',(fonte.FAMILIA,11))
     root.option_add('*TCombobox*Listbox.background',INSET)
     # A lista suspensa é gerenciada pelo Tcl; seu scrollbar também usa o tema.
     scroll_images=[]
@@ -952,5 +954,5 @@ def controles_modernos(root, style):
         ('Treeheading.padding',{'sticky':'nsew','children':[('Treeheading.text',{'sticky':'we'})]})])
     style.configure('Treeview',rowheight=44,borderwidth=0,relief='flat',lightcolor=INSET,darkcolor=INSET,bordercolor=INSET)
     style.configure('Treeview.Heading',background=SURFACE,foreground=TEXT,relief='flat',borderwidth=0,
-                    padding=(12,14),font=('Segoe UI',10,'bold'))
+                    padding=(12,14),font=(fonte.FAMILIA,10,'bold'))
     style.map('Treeview.Heading',background=[('active',HOVER)],relief=[('active','flat'),('pressed','flat')])

@@ -1,4 +1,5 @@
 """Resumo editorial e linhas de consulta compartilhados entre as três seções."""
+import fonte
 import time
 import tkinter as tk
 from acentos import CORES, tinta
@@ -187,11 +188,11 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, 
         else:
             ondas_do_canto(box, w, h, cor, mistura, e)
         texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
-        box.create_text(24, 21, text=rotulo, fill=texto_cor, anchor='w', font=('Helvetica', 13))
-        box.create_text(22, 64, text=box.valor_exibido, fill=texto_cor, anchor='w', font=('Georgia', 36), tags='valor')
+        box.create_text(24, 21, text=rotulo, fill=texto_cor, anchor='w', font=(fonte.FAMILIA, 13))
+        box.create_text(22, 64, text=box.valor_exibido, fill=texto_cor, anchor='w', font=(fonte.SERIFA, 36), tags='valor')
         if contexto:
             box.create_text(24, 108, text=contexto, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
-                            anchor='w', font=('Helvetica', 12))
+                            anchor='w', font=(fonte.FAMILIA, 12))
         if progresso is not None:
             box.create_line(24, 128, 224, 128, fill=mistura, width=4)
             if progresso:
@@ -246,11 +247,11 @@ class Lista(Frame):
         traco = misturar(cor, TEXT, .50) if tinta(cor)=='#ffffff' else cor
         marca = tk.Label(linha, image=foto(linha, icone, 26, traco), bg=BG, bd=0, highlightthickness=0)
         marca.grid(row=0, column=1, rowspan=2, padx=(0, 14))
-        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=BG, fg=TEXT, font=('Helvetica', 14, 'bold'))
+        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=BG, fg=TEXT, font=(fonte.FAMILIA, 14, 'bold'))
         titulo.grid(row=0, column=2, sticky='ew')
         nota = tk.Label(linha, text=subtitulo, anchor='w', bg=BG, fg=MUTED)
         nota.grid(row=1, column=2, sticky='w')
-        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=('Helvetica', 14, 'bold'))
+        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=(fonte.FAMILIA, 14, 'bold'))
         total.grid(row=0, column=3, rowspan=2, sticky='e', padx=4)
         clicaveis=[linha, dia, marca, titulo, nota, total]
         if self.compras:
