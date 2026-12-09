@@ -4,10 +4,10 @@ import time
 import tkinter as tk
 from acentos import CORES, tinta
 from icones_compras import foto, foto_grande, validar_icone
-from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto
+from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto, fundo
 from movimento import palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
-ROW_HOVER = '#2d2c29'
+CARTAO = '#2e2d2b'
 
 
 def misturar(cor, destino, proporcao):
@@ -74,25 +74,128 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
 
 
 def detalhes_em_lista(parent, pares):
+    """Cada par rótulo/valor é um cartão próprio, separado por um respiro."""
     for indice, (rotulo, valor) in enumerate(pares):
-        linha = Frame(parent, padding=(0,9))
-        linha.pack(fill='x')
+        linha = tk.Frame(parent, bg=BG, padx=18, pady=10)
+        linha.pack(fill='x', pady=(0, 6))
+        cartao_de_linha(linha, CARTAO, raio=12)
         a = texto(linha, rotulo, size=12)
         a.pack(side='left')
         b = texto(linha, valor, size=12)
         b.pack(side='right')
-        divisor = tk.Frame(parent, height=1, bg=EDGE)
-        divisor.pack(fill='x')
-        entrada_de_linha(linha, (a, b), (), indice, divisor=divisor)
+        entrada_de_linha(linha, (a, b), (), indice)
+
+
+def grade_em_cartas(parent, titulos, linhas, larguras=(150,), destacar_primeira=False):
+    """Tabela simples (primeira coluna à esquerda, valores à direita) em cartas:
+    um cabeçalho discreto e uma carta por linha."""
+    def colunas(frame):
+        frame.columnconfigure(0, weight=1)
+        for coluna in range(1, len(titulos)):
+            frame.columnconfigure(coluna, minsize=larguras[min(coluna-1, len(larguras)-1)])
+    cabecalho = tk.Frame(parent, bg=fundo(parent), padx=18)
+    cabecalho.pack(fill='x', pady=(0, 4))
+    colunas(cabecalho)
+    for coluna, titulo in enumerate(titulos):
+        tk.Label(cabecalho, text=titulo, bg=fundo(parent), fg=MUTED, font=(fonte.FAMILIA, 10)).grid(
+            row=0, column=coluna, sticky='w' if coluna == 0 else 'e')
+    cartas = []
+    for indice, valores in enumerate(linhas):
+        linha = tk.Frame(parent, bg=BG, padx=18, pady=8)
+        linha.pack(fill='x', pady=(0, 6))
+        cartao_de_linha(linha, CARTAO, raio=12)
+        colunas(linha)
+        peso = 'bold' if destacar_primeira and indice == 0 else 'normal'
+        rotulos = []
+        for coluna, valor in enumerate(valores):
+            rotulo = tk.Label(linha, text=valor, bg=CARTAO, fg=TEXT, font=(fonte.FAMILIA, 11, peso))
+            rotulo.grid(row=0, column=coluna, sticky='w' if coluna == 0 else 'e')
+            rotulos.append(rotulo)
+        entrada_de_linha(linha, rotulos, (), indice)
+        cartas.append(linha)
+    return cartas
+
+
+def contorno(x1, y1, x2, y2, r):
+    """Pontos de um retângulo de cantos arredondados (polígono suavizado do Tk)."""
+    r = max(0, min(r, (x2-x1)/2, (y2-y1)/2))
+    return (x1+r, y1, x2-r, y1, x2, y1, x2, y1+r, x2, y2-r, x2, y2,
+            x2-r, y2, x1+r, y2, x1, y2, x1, y2-r, x1, y1+r, x1, y1)
+
+
+def cor_de_cartao(accent=None):
+    """Superfície do cartão: um cinza um pouco acima do fundo, com um leve tom da cor da compra."""
+    return CARTAO if not accent else misturar(CARTAO, accent, .09)
+
+
+def cartao_de_linha(linha, cor, raio=16):
+    """Transforma um tk.Frame numa carta: um canvas por baixo dos filhos (via place,
+    sem mexer no grid/pack deles) desenha o retângulo arredondado. Devolve
+    `linha.pintar(cor)`, que troca o fundo da carta e de tudo que está nela."""
+    fora = str(fundo(linha.master))
+    if not (fora.startswith('#') and len(fora) == 7):
+        fora = BG
+    tela = tk.Canvas(linha, bg=fora, bd=0, highlightthickness=0)
+    # O place mede a partir da área interna (já descontado o padx/pady do frame):
+    # o canvas recua esse tanto para cobrir a carta inteira.
+    px, py = int(str(linha.cget('padx'))), int(str(linha.cget('pady')))
+    tela.place(x=-px, y=-py, relwidth=1, relheight=1, width=2*px, height=2*py)
+    tk.Misc.lower(tela)
+    linha.tela_cartao = tela
+    linha.cor_fundo = cor
+    linha.cor_cartao = cor
+    linha.configure(bg=cor)
+
+    def desenhar(event=None):
+        w, h = tela.winfo_width(), tela.winfo_height()
+        tela.delete('all')
+        if w > 2 and h > 2:
+            tela.create_polygon(contorno(0, 0, w, h, raio), smooth=True, splinesteps=12,
+                                fill=linha.cor_fundo, outline='', tags='cartao')
+    tela.bind('<Configure>', desenhar)
+
+    def pintar(nova):
+        linha.cor_fundo = nova
+        linha.configure(bg=nova)
+        tela.itemconfigure('cartao', fill=nova)
+        for widget in linha.winfo_children():
+            if widget is tela:
+                continue
+            if isinstance(widget, Button):
+                widget.configure(bg=nova)
+                if getattr(widget, 'acompanha_carta', False) and hasattr(widget, 'surface_item') and not widget.hover:
+                    # O botão de abrir é transparente: acompanha a carta.
+                    widget.custom_fill = widget.cor_atual = nova
+                    widget.itemconfigure(widget.surface_item, fill=nova, outline=nova)
+            else:
+                try:
+                    widget.configure(bg=nova)
+                except tk.TclError:
+                    try:
+                        widget.configure(background=nova)  # ttk.Label
+                    except tk.TclError:
+                        pass
+    linha.pintar = pintar
+    return pintar
 
 
 def entrada_de_linha(linha, textos, botoes, indice, divisor=None, passo=0.032):
-    """Cascata de cima para baixo: textos acendem, botões crescem em pop e o
-    divisor se desenha da esquerda para a direita."""
+    """Cascata de cima para baixo: a carta acende do fundo, os textos aparecem
+    e os botões crescem em pop."""
     def iniciar(atraso, ordem):
         if atraso is None:
             return
         espera = atraso + min(ordem, 16) * passo
+        pintar = getattr(linha, 'pintar', None)
+        if pintar is not None:
+            final = linha.cor_cartao
+            fora = str(linha.tela_cartao.cget('bg'))
+            pintar(fora)
+
+            def acender(t):
+                if linha.winfo_exists() and not getattr(linha, 'realcada', False):
+                    pintar(misturar(fora, final, t) if t < 1 else final)
+            tween(linha, 0.40, acender, ENTRADA, atraso=espera, imediato=False)
         surgir_texto(textos, atraso=espera, duracao=0.40, curva=ENTRADA)
         for botao in botoes:
             if botao.winfo_exists():
@@ -214,6 +317,9 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, 
 
 
 class Lista(Frame):
+    """Linhas de consulta como cartas separadas, no estilo do modo cartão."""
+    RESPIRO = 8
+
     def __init__(self, parent, compras=False):
         super().__init__(parent)
         self.itens = {}
@@ -221,12 +327,12 @@ class Lista(Frame):
         self.pack(fill='x')
 
     def colunas_compra(self, linha):
-        for coluna, largura in enumerate((100, 42, 0, 114, 114, 114, 86, 44)):
+        for coluna, largura in enumerate((100, 56, 0, 114, 114, 114, 86, 44)):
             linha.columnconfigure(coluna, minsize=largura, weight=int(coluna==2))
 
     def cabecalho_compras(self):
-        cabecalho=tk.Frame(self,bg=BG,padx=8)
-        cabecalho.pack(fill='x',pady=(8,4))
+        cabecalho=tk.Frame(self,bg=BG,padx=14)
+        cabecalho.pack(fill='x',pady=(8,6))
         self.colunas_compra(cabecalho)
         for coluna, titulo in ((0,'Vencimento'),(2,'Compra'),(3,'Parcela'),(4,'Total'),(5,'Saldo')):
             lado='w' if coluna<3 else 'e'
@@ -235,75 +341,70 @@ class Lista(Frame):
     def linha(self, chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar=None, *, total_compra='', saldo=''):
         if self.compras and not self.itens:
             self.cabecalho_compras()
-        linha = tk.Frame(self, bg=BG, pady=8, padx=8)
+        linha = tk.Frame(self, bg=BG, pady=12, padx=14)
+        cor = CORES.get(accent, CORES['Branco'])
+        fundo = cor_de_cartao(cor)
+        cartao_de_linha(linha, fundo)
         if self.compras:
             self.colunas_compra(linha)
-        linha.pack(fill='x')
+        linha.pack(fill='x', pady=(0, self.RESPIRO))
         self.itens[chave] = linha
         linha.columnconfigure(2, weight=1)
-        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=BG, fg=MUTED)
+        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=fundo, fg=MUTED)
         dia.grid(row=0, column=0, rowspan=2,sticky='w',padx=4)
-        cor = CORES.get(accent, CORES['Branco'])
-        traco = misturar(cor, TEXT, .50) if tinta(cor)=='#ffffff' else cor
-        marca = tk.Label(linha, image=foto(linha, icone, 26, traco), bg=BG, bd=0, highlightthickness=0)
+        # Ícone num círculo da cor da compra, como nas linhas do modo cartão.
+        marca = tk.Canvas(linha, width=40, height=40, bg=fundo, bd=0, highlightthickness=0)
+        marca.create_oval(1, 1, 39, 39, fill=cor, outline='')
+        marca.imagem = foto(linha, icone, 22, tinta(cor))
+        marca.create_image(20, 20, image=marca.imagem)
         marca.grid(row=0, column=1, rowspan=2, padx=(0, 14))
-        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=BG, fg=TEXT, font=(fonte.FAMILIA, 14, 'bold'))
+        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=fundo, fg=TEXT, font=(fonte.FAMILIA, 14, 'bold'))
         titulo.grid(row=0, column=2, sticky='ew')
-        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=BG, fg=MUTED)
+        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=fundo, fg=MUTED)
         nota.grid(row=1, column=2, sticky='w')
-        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=(fonte.FAMILIA, 14, 'bold'))
+        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=fundo, font=(fonte.FAMILIA, 14, 'bold'))
         total.grid(row=0, column=3, rowspan=2, sticky='e', padx=4)
-        clicaveis=[linha, dia, marca, titulo, nota, total]
+        clicaveis=[linha, linha.tela_cartao, dia, marca, titulo, nota, total]
         if self.compras:
             for coluna, quantia in ((4,total_compra),(5,saldo)):
-                detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=BG,anchor='e')
+                detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=fundo,anchor='e')
                 detalhe.grid(row=0,column=coluna,rowspan=2,sticky='e',padx=4)
                 clicaveis.append(detalhe)
         botoes = []
         if pagar:
-            botao_pagar = Button(linha, 'Pagar', pagar, icon='check',width=80)
+            # Um tom acima da carta, para o botão não sumir em cartas de cor parecida.
+            botao_pagar = Button(linha, 'Pagar', pagar, icon='check', width=80,
+                                 fill=misturar(fundo, TEXT, .08), hover_color=misturar(fundo, TEXT, .16))
             botao_pagar.grid(row=0, column=6, rowspan=2)
             botoes.append(botao_pagar)
-        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=BG, hover_color=EDGE)
+        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=fundo,
+                               hover_color=misturar(fundo, TEXT, .12))
+        linha.abrir.acompanha_carta = True
         linha.abrir.grid(row=0, column=7 if self.compras else 4, rowspan=2)
         botoes.append(linha.abrir)
         for widget in clicaveis:
             widget.configure(cursor='hand2')
             widget.bind('<Button-1>', lambda event: abrir())
-        realce_de_linha(linha, clicaveis)
-        divisor = tk.Frame(self, bg=EDGE, height=1)
-        divisor.pack(fill='x')
-        textos = [w for w in clicaveis if isinstance(w, tk.Label) and w is not marca]
-        entrada_de_linha(linha, textos, botoes, len(self.itens) - 1, divisor=divisor)
+        realce_de_linha(linha)
+        textos = [w for w in clicaveis if isinstance(w, tk.Label)]
+        entrada_de_linha(linha, textos, botoes, len(self.itens) - 1)
 
 
-def realce_de_linha(linha, fundos):
-    """A linha inteira acende ao passar o mouse, com um fade curto de cor."""
+def realce_de_linha(linha, fundos=None):
+    """A carta inteira clareia ao passar o mouse, com um fade curto de cor."""
     movimento = Animacao(linha)
-    linha.cor_fundo = BG
     linha.realcada = False
-    botoes = [w for w in linha.winfo_children() if isinstance(w, Button)]
-
-    def pintar(cor):
-        linha.cor_fundo = cor
-        for widget in fundos:
-            widget.configure(bg=cor)
-        for botao in botoes:
-            botao.configure(bg=cor)
-            if botao.custom_fill is not None and hasattr(botao, 'surface_item') and not botao.hover:
-                # O botão de abrir é transparente: acompanha a linha.
-                botao.custom_fill = botao.cor_atual = cor
-                botao.itemconfigure(botao.surface_item, fill=cor, outline=cor)
+    base = linha.cor_cartao
+    acesa = misturar(base, TEXT, .06)
 
     def animar(ativo):
         if ativo == linha.realcada:
             return
         linha.realcada = ativo
-        origem = [int(linha.cor_fundo[i:i+2], 16) for i in (1, 3, 5)]
-        alvo = ROW_HOVER if ativo else BG
-        destino = [int(alvo[i:i+2], 16) for i in (1, 3, 5)]
-        movimento.iniciar(lambda t: pintar('#'+''.join(
-            f'{round(a+(b-a)*t):02x}' for a, b in zip(origem, destino))), 0.14 if ativo else 0.22)
+        origem = linha.cor_fundo
+        alvo = acesa if ativo else base
+        movimento.iniciar(lambda t: linha.pintar(misturar(origem, alvo, t) if t < 1 else alvo),
+                          0.14 if ativo else 0.22)
         # A seta de abrir anda um pouco para a direita, convidando ao clique.
         if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
             linha.abrir.empurrar(5 if ativo else 0)

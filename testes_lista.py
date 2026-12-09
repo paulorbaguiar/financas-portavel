@@ -50,8 +50,23 @@ class CartasTests(unittest.TestCase):
         self.assertEqual(self.banco.listar()[0]['accent'],'Lilás')
         linha=self.app.lista.itens[self.id]
         marca=linha.grid_slaves(row=0,column=1)[0]
-        self.assertEqual(str(marca.cget('image')),str(foto(linha,'shirt',26,CORES['Lilás'])))
+        # Ícone num círculo da cor da compra, como no modo cartão.
+        circulo=marca.find_withtag('all')[0]
+        self.assertEqual(marca.itemcget(circulo,'fill'),CORES['Lilás'])
+        self.assertEqual(str(marca.imagem),str(foto(linha,'shirt',22,tinta(CORES['Lilás']))))
         self.assertEqual(marca.cget('bg'),linha.cget('bg'))
+
+    def test_linhas_sao_cartas_separadas_com_cantos_arredondados(self):
+        self.app.home();self.root.update()
+        linha=self.app.lista.itens[self.id]
+        self.assertTrue(linha.tela_cartao.find_withtag('cartao'))
+        self.assertIn('8',str(linha.pack_info()['pady']))
+        # A carta cobre a linha inteira, inclusive o respiro interno.
+        self.assertEqual(linha.tela_cartao.winfo_width(),linha.winfo_width())
+        # O realce clareia a carta e volta ao tom original.
+        base=linha.cor_cartao
+        linha.pintar('#3a3a3a');self.assertEqual(linha.grid_slaves(row=0,column=2)[0].cget('bg'),'#3a3a3a')
+        linha.pintar(base);self.assertEqual(linha.tela_cartao.itemcget('cartao','fill'),base)
 
     def test_quinze_pasteis_e_contraste_de_texto_e_botoes(self):
         def lum(cor):

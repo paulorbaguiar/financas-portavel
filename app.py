@@ -24,7 +24,7 @@ from ui_basica import field, table, date_field, choice_field, SeletorData
 from tabela_parcelas import TabelaParcelas
 from icones_compras import CampoIcone, nome_icone
 from acentos import CampoCor, CORES
-from editorial_ui import Lista, destaque, detalhes_em_lista
+from editorial_ui import Lista, destaque, detalhes_em_lista, grade_em_cartas
 from cartoes import CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
 from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
@@ -564,13 +564,9 @@ class Aplicativo:
             ('Total em aberto hoje',moeda(saldo))])
         texto(self.page,'Histórico mensal',size=17,bold=True).pack(anchor='w',pady=(15,2))
         grade=Frame(self.page);grade.pack(fill='x',pady=(0,8))
-        grade.columnconfigure(0,weight=1)
-        for coluna,titulo in enumerate(('Mês','Compras feitas','Parcelas pagas')):
-            texto(grade,titulo,muted=True).grid(row=0,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=4)
-        for i,(chave,contratado,desembolso) in enumerate(reversed(historico),1):
-            rotulo=MESES[int(chave[5:])-1]+' '+chave[:4]
-            for coluna,valor in enumerate((rotulo,moeda(contratado),moeda(desembolso))):
-                texto(grade,valor,bold=i==1).grid(row=i,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=2)
+        grade_em_cartas(grade,('Mês','Compras feitas','Parcelas pagas'),
+            [(MESES[int(chave[5:])-1]+' '+chave[:4],moeda(contratado),moeda(desembolso)) for chave,contratado,desembolso in reversed(historico)],
+            destacar_primeira=True)
         texto(self.page,'Vencimentos',size=18,bold=True).pack(anchor='w',pady=(6,10))
         atual=periodo==hoje.replace(day=1)
         limite=periodo.isoformat()[:7]+'-31'
