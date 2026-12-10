@@ -7,6 +7,7 @@ from icones_compras import foto, foto_grande, validar_icone
 from material_ui import BG, TEXT, MUTED, EDGE, Frame, Button, IconButton, Animacao, texto, fundo
 from movimento import palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
+ROW_HOVER = '#2d2c29'
 CARTAO = '#2e2d2b'
 
 
@@ -74,46 +75,16 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
 
 
 def detalhes_em_lista(parent, pares):
-    """Cada par rótulo/valor é um cartão próprio, separado por um respiro."""
     for indice, (rotulo, valor) in enumerate(pares):
-        linha = tk.Frame(parent, bg=BG, padx=18, pady=10)
-        linha.pack(fill='x', pady=(0, 6))
-        cartao_de_linha(linha, CARTAO, raio=12)
+        linha = Frame(parent, padding=(0,9))
+        linha.pack(fill='x')
         a = texto(linha, rotulo, size=12)
         a.pack(side='left')
         b = texto(linha, valor, size=12)
         b.pack(side='right')
-        entrada_de_linha(linha, (a, b), (), indice)
-
-
-def grade_em_cartas(parent, titulos, linhas, larguras=(150,), destacar_primeira=False):
-    """Tabela simples (primeira coluna à esquerda, valores à direita) em cartas:
-    um cabeçalho discreto e uma carta por linha."""
-    def colunas(frame):
-        frame.columnconfigure(0, weight=1)
-        for coluna in range(1, len(titulos)):
-            frame.columnconfigure(coluna, minsize=larguras[min(coluna-1, len(larguras)-1)])
-    cabecalho = tk.Frame(parent, bg=fundo(parent), padx=18)
-    cabecalho.pack(fill='x', pady=(0, 4))
-    colunas(cabecalho)
-    for coluna, titulo in enumerate(titulos):
-        tk.Label(cabecalho, text=titulo, bg=fundo(parent), fg=MUTED, font=(fonte.FAMILIA, 10)).grid(
-            row=0, column=coluna, sticky='w' if coluna == 0 else 'e')
-    cartas = []
-    for indice, valores in enumerate(linhas):
-        linha = tk.Frame(parent, bg=BG, padx=18, pady=8)
-        linha.pack(fill='x', pady=(0, 6))
-        cartao_de_linha(linha, CARTAO, raio=12)
-        colunas(linha)
-        peso = 'bold' if destacar_primeira and indice == 0 else 'normal'
-        rotulos = []
-        for coluna, valor in enumerate(valores):
-            rotulo = tk.Label(linha, text=valor, bg=CARTAO, fg=TEXT, font=(fonte.FAMILIA, 11, peso))
-            rotulo.grid(row=0, column=coluna, sticky='w' if coluna == 0 else 'e')
-            rotulos.append(rotulo)
-        entrada_de_linha(linha, rotulos, (), indice)
-        cartas.append(linha)
-    return cartas
+        divisor = tk.Frame(parent, height=1, bg=EDGE)
+        divisor.pack(fill='x')
+        entrada_de_linha(linha, (a, b), (), indice, divisor=divisor)
 
 
 def contorno(x1, y1, x2, y2, r):
@@ -317,21 +288,24 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', progresso=None, 
 
 
 class Lista(Frame):
-    """Linhas de consulta como cartas separadas, no estilo do modo cartão."""
+    """Linhas de consulta. Com `cartas=True` (telas de compras parceladas e de
+    assinaturas) cada linha é uma carta separada, no estilo do modo cartão;
+    sem isso, é a tabela com divisórias."""
     RESPIRO = 8
 
-    def __init__(self, parent, compras=False):
+    def __init__(self, parent, compras=False, cartas=False):
         super().__init__(parent)
         self.itens = {}
         self.compras = compras
+        self.cartas = cartas
         self.pack(fill='x')
 
     def colunas_compra(self, linha):
-        for coluna, largura in enumerate((100, 56, 0, 114, 114, 114, 86, 44)):
+        for coluna, largura in enumerate((100, 56 if self.cartas else 42, 0, 114, 114, 114, 86, 44)):
             linha.columnconfigure(coluna, minsize=largura, weight=int(coluna==2))
 
     def cabecalho_compras(self):
-        cabecalho=tk.Frame(self,bg=BG,padx=14)
+        cabecalho=tk.Frame(self,bg=BG,padx=14 if self.cartas else 8)
         cabecalho.pack(fill='x',pady=(8,6))
         self.colunas_compra(cabecalho)
         for coluna, titulo in ((0,'Vencimento'),(2,'Compra'),(3,'Parcela'),(4,'Total'),(5,'Saldo')):
@@ -339,6 +313,9 @@ class Lista(Frame):
             tk.Label(cabecalho,text=titulo,bg=BG,fg=MUTED,anchor=lado).grid(row=0,column=coluna,sticky=lado,padx=4)
 
     def linha(self, chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar=None, *, total_compra='', saldo=''):
+        if not self.cartas:
+            return self.linha_de_tabela(chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar,
+                                        total_compra=total_compra, saldo=saldo)
         if self.compras and not self.itens:
             self.cabecalho_compras()
         linha = tk.Frame(self, bg=BG, pady=12, padx=14)
@@ -390,6 +367,51 @@ class Lista(Frame):
         entrada_de_linha(linha, textos, botoes, len(self.itens) - 1)
 
 
+    def linha_de_tabela(self, chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar=None, *, total_compra='', saldo=''):
+        if self.compras and not self.itens:
+            self.cabecalho_compras()
+        linha = tk.Frame(self, bg=BG, pady=8, padx=8)
+        if self.compras:
+            self.colunas_compra(linha)
+        linha.pack(fill='x')
+        self.itens[chave] = linha
+        linha.columnconfigure(2, weight=1)
+        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=BG, fg=MUTED)
+        dia.grid(row=0, column=0, rowspan=2,sticky='w',padx=4)
+        cor = CORES.get(accent, CORES['Branco'])
+        traco = misturar(cor, TEXT, .50) if tinta(cor)=='#ffffff' else cor
+        marca = tk.Label(linha, image=foto(linha, icone, 26, traco), bg=BG, bd=0, highlightthickness=0)
+        marca.grid(row=0, column=1, rowspan=2, padx=(0, 14))
+        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=BG, fg=TEXT, font=(fonte.FAMILIA, 14, 'bold'))
+        titulo.grid(row=0, column=2, sticky='ew')
+        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=BG, fg=MUTED)
+        nota.grid(row=1, column=2, sticky='w')
+        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=(fonte.FAMILIA, 14, 'bold'))
+        total.grid(row=0, column=3, rowspan=2, sticky='e', padx=4)
+        clicaveis=[linha, dia, marca, titulo, nota, total]
+        if self.compras:
+            for coluna, quantia in ((4,total_compra),(5,saldo)):
+                detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=BG,anchor='e')
+                detalhe.grid(row=0,column=coluna,rowspan=2,sticky='e',padx=4)
+                clicaveis.append(detalhe)
+        botoes = []
+        if pagar:
+            botao_pagar = Button(linha, 'Pagar', pagar, icon='check',width=80)
+            botao_pagar.grid(row=0, column=6, rowspan=2)
+            botoes.append(botao_pagar)
+        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=BG, hover_color=EDGE)
+        linha.abrir.grid(row=0, column=7 if self.compras else 4, rowspan=2)
+        botoes.append(linha.abrir)
+        for widget in clicaveis:
+            widget.configure(cursor='hand2')
+            widget.bind('<Button-1>', lambda event: abrir())
+        realce_de_tabela(linha, clicaveis)
+        divisor = tk.Frame(self, bg=EDGE, height=1)
+        divisor.pack(fill='x')
+        textos = [w for w in clicaveis if isinstance(w, tk.Label) and w is not marca]
+        entrada_de_linha(linha, textos, botoes, len(self.itens) - 1, divisor=divisor)
+
+
 def realce_de_linha(linha, fundos=None):
     """A carta inteira clareia ao passar o mouse, com um fade curto de cor."""
     movimento = Animacao(linha)
@@ -405,6 +427,56 @@ def realce_de_linha(linha, fundos=None):
         alvo = acesa if ativo else base
         movimento.iniciar(lambda t: linha.pintar(misturar(origem, alvo, t) if t < 1 else alvo),
                           0.14 if ativo else 0.22)
+        # A seta de abrir anda um pouco para a direita, convidando ao clique.
+        if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
+            linha.abrir.empurrar(5 if ativo else 0)
+
+    def entrou(event=None):
+        animar(True)
+
+    def saiu(event=None):
+        # Passar para um filho também gera <Leave>; confirma onde o ponteiro está.
+        def conferir():
+            if not linha.winfo_exists():
+                return
+            x, y = linha.winfo_pointerxy()
+            alvo = linha.winfo_containing(x, y)
+            dentro = alvo is not None and (alvo is linha or str(alvo).startswith(str(linha)+'.'))
+            animar(dentro)
+        linha.after(12, conferir)
+
+    for widget in (linha, *linha.winfo_children()):
+        widget.bind('<Enter>', entrou, add='+')
+        widget.bind('<Leave>', saiu, add='+')
+
+
+def realce_de_tabela(linha, fundos):
+    """A linha inteira acende ao passar o mouse, com um fade curto de cor."""
+    movimento = Animacao(linha)
+    linha.cor_fundo = BG
+    linha.realcada = False
+    botoes = [w for w in linha.winfo_children() if isinstance(w, Button)]
+
+    def pintar(cor):
+        linha.cor_fundo = cor
+        for widget in fundos:
+            widget.configure(bg=cor)
+        for botao in botoes:
+            botao.configure(bg=cor)
+            if botao.custom_fill is not None and hasattr(botao, 'surface_item') and not botao.hover:
+                # O botão de abrir é transparente: acompanha a linha.
+                botao.custom_fill = botao.cor_atual = cor
+                botao.itemconfigure(botao.surface_item, fill=cor, outline=cor)
+
+    def animar(ativo):
+        if ativo == linha.realcada:
+            return
+        linha.realcada = ativo
+        origem = [int(linha.cor_fundo[i:i+2], 16) for i in (1, 3, 5)]
+        alvo = ROW_HOVER if ativo else BG
+        destino = [int(alvo[i:i+2], 16) for i in (1, 3, 5)]
+        movimento.iniciar(lambda t: pintar('#'+''.join(
+            f'{round(a+(b-a)*t):02x}' for a, b in zip(origem, destino))), 0.14 if ativo else 0.22)
         # A seta de abrir anda um pouco para a direita, convidando ao clique.
         if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
             linha.abrir.empurrar(5 if ativo else 0)

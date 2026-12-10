@@ -44,7 +44,7 @@ class TelaAssinaturas:
         a=self.app
         for filho in area.winfo_children(): filho.destroy()
         registros=self.banco.listar()
-        self.lista=Lista(area)
+        self.lista=Lista(area, cartas=True)
         if a.modo('assinaturas')=='cartao':
             itens=[]
             for r in registros:

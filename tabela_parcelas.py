@@ -8,7 +8,6 @@ from material_ui import (
     HOVER, EDGE, fundo, vincular_rolagem,
 )
 from modelo import moeda, situacao
-from editorial_ui import CARTAO
 from movimento import palco, tween, misturar, ENTRADA
 
 
@@ -34,8 +33,7 @@ class AcaoParcela(IconButton):
 
 
 class TabelaParcelas(Frame):
-    ALTURA_LINHA = 62
-    RESPIRO = 8  # vão entre uma carta e a próxima
+    ALTURA_LINHA = 54
     TITULOS = ('Parcela', 'Vencimento', 'Valor', 'Situação', 'Ação', 'Pagamento')
 
     def __init__(self, parent, parcelas, cancelada, abrir, pagar=None):
@@ -47,8 +45,6 @@ class TabelaParcelas(Frame):
         self.linhas = []
         self.largura = 0
         self.total = max(1, len(self.parcelas)) * self.ALTURA_LINHA + 24
-        self.cor_carta = CARTAO
-        self.cor_carta_acesa = misturar(CARTAO, TEXT, .06)
         visual = dict(bg=fundo(self), highlightthickness=0, bd=0)
         self.cabecalho = tk.Canvas(self, height=50, **visual)
         self.cabecalho.grid(row=0, column=0, sticky='ew', pady=(0,8))
@@ -79,19 +75,14 @@ class TabelaParcelas(Frame):
                     dica += ' · Pago ' + moeda(p['valor_pago'])
                 botao = AcaoParcela(self.corpo, dica + ' · Ver detalhes', lambda pid=p['id']: abrir(pid),
                                     'check' if paga else 'close' if cancelada else 'more')
-            botao.configure(bg=self.cor_carta)
-            botao.surface_color = self.cor_carta
+            botao.configure(bg=fundo(self))
             botao.bind('<FocusIn>', lambda e, n=i: self.mostrar_linha(n), add='+')
             vincular_rolagem(botao, self.rolagem.roda)
             self.botoes.append(botao)
             self.janelas.append(self.corpo.create_window(0, 0, window=botao))
             cor = '#edba99' if not paga and not cancelada and p['vencimento'] < hoje else TEXT
             tag = f'parcela-{p["id"]}'
-            # Cada parcela é uma carta arredondada; a carta inteira abre os detalhes.
-            divisor = self.corpo.create_polygon(cantos(0, 0, 1, 1, 14), smooth=True, splinesteps=12,
-                                                fill=self.cor_carta, outline='', tags=(tag, 'detalhe', 'carta'))
-            self.corpo.tag_bind(tag, '<Enter>', lambda e, item=divisor: self.realcar(item, True), add='+')
-            self.corpo.tag_bind(tag, '<Leave>', lambda e, item=divisor: self.realcar(item, False), add='+')
+            divisor = self.corpo.create_line(0, 0, 0, 0, fill=EDGE)
             valores = (p['numero'], self.data(p['vencimento']), moeda(p['valor']), estado, self.data(p['data_pagamento']))
             textos = [
                 self.corpo.create_text(0, 0, text=valor, fill=cor if coluna == 3 else MUTED if coluna == 4 else TEXT,
@@ -112,9 +103,9 @@ class TabelaParcelas(Frame):
         if atraso is None:
             return
         fundo_corpo = self.corpo.cget('bg')
-        for i, (carta, textos) in enumerate(self.linhas):
+        for i, (_, textos) in enumerate(self.linhas):
             espera = atraso + min(i, 12) * 0.04
-            finais = [(item, self.corpo.itemcget(item, 'fill')) for item in (carta, *textos)]
+            finais = [(item, self.corpo.itemcget(item, 'fill')) for item in textos]
             for item, _ in finais:
                 self.corpo.itemconfigure(item, fill=fundo_corpo)
 
@@ -125,9 +116,6 @@ class TabelaParcelas(Frame):
             botao = self.botoes[i]
             if hasattr(botao, 'surgir'):
                 botao.surgir(espera + 0.05)
-
-    def realcar(self, carta, ativo):
-        self.corpo.itemconfigure(carta, fill=self.cor_carta_acesa if ativo else self.cor_carta)
 
     @staticmethod
     def data(valor):
@@ -155,9 +143,8 @@ class TabelaParcelas(Frame):
         colunas_texto = (*self.centros[:4], self.centros[5])
         for i, (divisor, textos) in enumerate(self.linhas):
             y = 12 + (i + .5) * self.ALTURA_LINHA
-            meio_vao = self.RESPIRO / 2
-            self.corpo.coords(divisor, *cantos(0, y - self.ALTURA_LINHA/2 + meio_vao,
-                                                largura, y + self.ALTURA_LINHA/2 - meio_vao, 14))
+            base = y + self.ALTURA_LINHA/2
+            self.corpo.coords(divisor, 0, base, largura, base)
             for coluna, texto in zip(colunas_texto, textos):
                 self.corpo.coords(texto, coluna, y)
             self.corpo.coords(self.janelas[i], self.centros[4], y)

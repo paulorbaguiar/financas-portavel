@@ -13,7 +13,7 @@ from PIL import ImageTk
 
 from acentos import tinta
 from cartoes import CORES_CARTAO
-from editorial_ui import misturar, cartao_de_linha
+from editorial_ui import misturar
 from icones_compras import foto
 from icones_ui import desenhar
 from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo
@@ -882,16 +882,13 @@ def gerenciar_cartoes(app, depois=None):
     cartoes = banco.listar()
     if not cartoes:
         texto(corpo, 'Nenhum cartão cadastrado.', muted=True).pack(anchor='center', pady=12)
-    # Uma carta por cartão, um tom acima do fundo do diálogo.
-    carta = misturar(fundo(corpo), TEXT, .05)
     for c in cartoes:
-        linha = tk.Frame(corpo, bg=fundo(corpo), padx=14, pady=10)
-        linha.pack(fill='x', pady=(0, 8))
-        cartao_de_linha(linha, carta, raio=14)
-        mini = tk.Canvas(linha, width=74, height=48, bg=carta, highlightthickness=0, bd=0)
+        linha = Frame(corpo, padding=(4, 8))
+        linha.pack(fill='x')
+        mini = tk.Canvas(linha, width=74, height=48, bg=fundo(linha), highlightthickness=0, bd=0)
         mini.pack(side='left', padx=(0, 16))
         desenhar_cartao(mini, 37, 24, 70, dict(tipo='cartao', nome='', cor=CORES_CARTAO.get(c['cor'], SEM_CARTAO)))
-        textos = tk.Frame(linha, bg=carta)
+        textos = Frame(linha)
         textos.pack(side='left', fill='x', expand=True)
         texto(textos, c['nome'], size=14, bold=True).pack(anchor='w')
         compras, assinaturas = banco.uso(c['id'])
@@ -899,6 +896,7 @@ def gerenciar_cartoes(app, depois=None):
                       f'{assinaturas} assinatura{"s" if assinaturas != 1 else ""} · {c["cor"]}',
               muted=True).pack(anchor='w')
         Button(linha, 'Editar', lambda i=c['id']: formulario_cartao(app, i, depois), icon='edit',
-               width=110, fill=misturar(carta, TEXT, .08), hover_color=misturar(carta, TEXT, .16)).pack(side='right')
+               width=110).pack(side='right')
+        tk.Frame(corpo, bg=EDGE, height=1).pack(fill='x')
     Button(app.popup.footer, 'Novo cartão', lambda: formulario_cartao(app, None, depois), icon='plus',
            primary=True).pack(anchor='center')
