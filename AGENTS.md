@@ -1,0 +1,67 @@
+# AGENTS.md
+
+Instruções para agentes de código (Codex, Claude e outros) neste repositório.
+
+## O que é o app
+
+App desktop de finanças pessoais em Python + Tkinter, com SQLite local. Controla compras parceladas, assinaturas e cartões de crédito. Roda no Mac do dono. Código, nomes e textos da interface são em português; siga o mesmo idioma.
+
+Dependências: Python 3 com tkinter e `Pillow>=10` (`requirements.txt`). Nenhuma chamada de rede em execução.
+
+## Estrutura
+
+Tudo fica na raiz, sem pacotes.
+
+- `app.py`: janela principal, navegação e ponto de entrada (`python app.py`).
+- `modelo.py`: classe `Banco` (SQLite). Dinheiro sempre em centavos (inteiros).
+- `assinaturas.py`, `cartoes.py`, `resumo.py`, `imagens.py`: regras de negócio sem UI.
+- `*_ui.py`, `tabela_parcelas.py`, `ui_basica.py`, `avisos.py`, `efeitos.py`, `tema.py`: telas e componentes.
+- `material_ui.py`: tema ativo (creme, superfícies planas). `neumorfismo.py` só reexporta, por compatibilidade.
+- `editorial_ui.py`: resumo e linhas de consulta compartilhados; `Lista(..., cartas=True)` liga as linhas em cards.
+- `movimento.py`: motor de animação. `abertura.py` + `logo.py`: abertura animada.
+- `fonte.py`, `icones_ui.py`, `icones_compras.py`, `acentos.py`: tipografia, ícones e cores das cartas.
+- `recursos/phosphor/`: ícones Phosphor (MIT) já renderizados em PNG.
+- `testes*.py`: testes `unittest`, um arquivo por área.
+
+## Rodar
+
+```sh
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
+
+O banco vem de `$FINANCAS_DADOS/compras.sqlite3`, ou `dados/compras.sqlite3` se a variável não existir. Para testar à mão, aponte `FINANCAS_DADOS` para uma pasta temporária.
+
+## Testes
+
+No Linux (sandbox), instale `python3-tk` e `python3-pil.imagetk` via apt e rode um arquivo por vez, com display virtual:
+
+```sh
+xvfb-run -a python3.12 -m unittest testes_movimento
+```
+
+Rode os arquivos que a mudança toca e, antes do PR, todos os `testes*.py`, um a um. Mensagens `invalid command name ... ("after" script)` no stderr são ruído de fechamento do Tk, não falha. Os testes usam bancos temporários; nunca o banco real.
+
+## Convenções
+
+- **Animações** passam por `movimento.py` (`Relogio`, `tween`, `Mola`, `Palco`, durações `MICRO`/`CURTO`/`MEDIO`/`LONGO`/`ENFASE`). Não crie loops de `after` próprios para animar. Respeite "Reduzir movimento" (`movimento.reduzido(widget)`).
+- **Ícones** são Phosphor: duotone nas compras, regular na interface. Os ids do catálogo continuam os ids antigos (Tabler) para não migrar o banco; o campo `phosphor` diz o desenho.
+- **Fontes**: leia `fonte.FAMILIA` (texto, Avenir Next no Mac) e `fonte.SERIFA` (títulos, Charter no Mac) na hora de desenhar. Não fixe nomes de fonte. Exceção: `logo.py` usa Georgia.
+- **Cards** de linha só nas listas de compras parceladas e de assinaturas. O resto (Visão geral, tabela de parcelas, Seus cartões) fica como tabela com divisórias. Não espalhe cards sem pedido.
+- Dinheiro em centavos; formatação via helpers de `modelo.py` (`dinheiro`, `moeda`).
+- Mudanças visuais: inclua captura de antes/depois no PR quando possível.
+
+## Dados do usuário: nunca toque
+
+- O banco real fica em `~/Library/Application Support/Finanças pessoais/` no Mac, e a pasta `dados/` do clone no Mac é um link para lá (não existe no GitHub).
+- Não leia, copie, migre, apague nem commite nada em `dados/`, `*.sqlite*`, `*.db` ou `backup*/` (já estão no `.gitignore`).
+- Mudança de esquema no banco precisa ser compatível com bancos existentes e ser avisada no PR.
+
+## Fluxo de trabalho
+
+- Uma tarefa por branch, criada a partir da `main` atualizada. PR para `main`.
+- Nunca trabalhe em paralelo na mesma branch que outro agente (Codex e Claude usam este repositório). Termine e faça merge de um PR antes de começar outro que toque os mesmos arquivos.
+- Não faça push direto na `main` nem reescreva o histórico de branches alheias.
+- Descrição do PR em português: o que mudou, por quê e quais testes rodaram.
+- Depois do merge, o dono atualiza o Mac com `git pull` na pasta do repositório; o app do Dock carrega o código de lá.
