@@ -8,7 +8,7 @@ from calendar import monthrange
 from decimal import Decimal
 from pathlib import Path
 from icones_compras import validar_icone
-from cartoes import Cartoes, ler_cartao
+from cartoes import Cartoes, alinhar, dia_do_cartao, ler_cartao, primeira_fatura
 
 
 def dinheiro(texto):
@@ -102,6 +102,7 @@ class Banco:
 
     def salvar(self, campos, identificador=None):
         accent = validar_cor(campos.get('accent','Branco'))
+        campos = self.no_vencimento_do_cartao(campos, identificador)
         valores = validar(campos)
         imagem = preparar_imagem(campos.get('imagem')) if 'imagem' in campos else None
         icone = validar_icone(campos['icone']) if 'icone' in campos else ''
@@ -118,6 +119,7 @@ class Banco:
                     self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
                 if 'cartao' in campos:
                     self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
+                alinhar(self.conexao, identificador)
                 return identificador
             anterior = self.conexao.execute('SELECT * FROM compras WHERE id=?', (identificador,)).fetchone()
             if anterior is None:
@@ -162,7 +164,26 @@ class Banco:
                 self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
             if 'cartao' in campos:
                 self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
+            alinhar(self.conexao, identificador)
             return identificador
+
+    def no_vencimento_do_cartao(self, campos, identificador=None):
+        """Com cartão que tem dia, o primeiro vencimento informado só escolhe o mês."""
+        anterior = self.conexao.execute('SELECT * FROM compras WHERE id=?', (identificador,)).fetchone()
+        cartao = ler_cartao(self.conexao, campos['cartao']) if 'cartao' in campos else anterior and anterior['cartao_id']
+        dia = dia_do_cartao(self.conexao, cartao)
+        if dia is None:
+            return campos
+        try:
+            compra, primeiro = ler_data(campos['data_compra']), ler_data(campos['primeiro_vencimento'])
+        except ValueError:
+            return campos  # validar() explica qual data está errada
+        if (anterior and anterior['primeiro_vencimento'][:7] == primeiro.isoformat()[:7]
+                and any(p['numero'] == 1 and p['data_pagamento'] for p in self.parcelas(identificador))):
+            primeiro = date.fromisoformat(anterior['primeiro_vencimento'])
+        else:
+            primeiro = primeira_fatura(compra, primeiro, dia)
+        return {**campos, 'primeiro_vencimento': primeiro.strftime('%d/%m/%Y')}
 
     def definir_imagem(self, identificador, dados):
         imagem = preparar_imagem(dados)
@@ -192,7 +213,8 @@ class Banco:
         return self.conexao.execute('SELECT * FROM parcelas WHERE compra_id=? ORDER BY numero', (compra_id,)).fetchall()
 
     def parcela(self, identificador):
-        r = self.conexao.execute('SELECT p.*, c.data_compra, c.cancelada FROM parcelas p JOIN compras c ON c.id=p.compra_id WHERE p.id=?', (identificador,)).fetchone()
+        r = self.conexao.execute('''SELECT p.*, c.data_compra, c.cancelada, k.nome AS cartao, k.vencimento AS dia_cartao
+            FROM parcelas p JOIN compras c ON c.id=p.compra_id LEFT JOIN cartoes k ON k.id=c.cartao_id WHERE p.id=?''', (identificador,)).fetchone()
         if r is None:
             raise ValueError('Parcela não encontrada.')
         return r
@@ -213,10 +235,13 @@ class Banco:
             self.conexao.execute('UPDATE parcelas SET data_pagamento=?, valor_pago=? WHERE id=?', (pagamento.isoformat(), valor, identificador))
 
     def desfazer(self, identificador):
-        if self.parcela(identificador)['cancelada']:
+        p = self.parcela(identificador)
+        if p['cancelada']:
             raise ValueError('Esta compra está cancelada.')
         with self.conexao:
             self.conexao.execute('UPDATE parcelas SET data_pagamento=NULL, valor_pago=NULL WHERE id=?', (identificador,))
+            # De volta ao aberto, a parcela segue o vencimento atual do cartão.
+            alinhar(self.conexao, p['compra_id'])
 
     def vencimento(self, identificador, texto):
         p = self.parcela(identificador)
@@ -224,6 +249,8 @@ class Banco:
             raise ValueError('Esta compra está cancelada.')
         if p['data_pagamento']:
             raise ValueError('Desfaça o pagamento antes de alterar o vencimento.')
+        if p['dia_cartao']:
+            raise ValueError(f'O vencimento vem do cartão {p["cartao"]}. Altere o dia no cartão.')
         novo = ler_data(texto).isoformat()
         if novo < p['data_compra']:
             raise ValueError('O vencimento não pode ser anterior à compra.')

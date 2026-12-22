@@ -1,4 +1,10 @@
-"""Cartões de crédito: só nome e cor. Compras e assinaturas apontam para eles, sem obrigação."""
+"""Cartões de crédito: nome, cor e dia de vencimento da fatura.
+
+Compras e assinaturas apontam para eles, sem obrigação. Com o dia definido, as
+parcelas em aberto das compras do cartão vencem nele; as pagas nunca mudam.
+"""
+from calendar import monthrange
+from datetime import date
 
 # Paleta semi-pastel: viva o bastante para parecer um cartão, suave o bastante para o fundo escuro.
 CORES_CARTAO = {
@@ -25,6 +31,72 @@ def validar_cor_cartao(nome):
     return nome
 
 
+def validar_dia(valor):
+    """'' ou None deixa o cartão sem dia: cada compra segue com a própria data."""
+    if valor in (None, ''):
+        return None
+    try:
+        dia = int(valor)
+        if not 1 <= dia <= 31:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise ValueError('Informe um dia de vencimento entre 1 e 31.') from None
+    return dia
+
+
+def no_mes(ano, mes, dia, somar=0):
+    """O dia pedido, meses adiante; meses curtos usam o último dia."""
+    ano, mes = divmod(ano * 12 + mes - 1 + somar, 12)
+    if ano > 9999:
+        raise ValueError('O cronograma ultrapassa o ano 9999.')
+    return date(ano, mes + 1, min(dia, monthrange(ano, mes + 1)[1]))
+
+
+def primeira_fatura(compra, mes, dia):
+    """Vencimento do cartão no mês escolhido, ou no seguinte se cair antes da compra."""
+    vence = no_mes(mes.year, mes.month, dia)
+    if vence < compra and (mes.year, mes.month) == (compra.year, compra.month):
+        vence = no_mes(mes.year, mes.month, dia, 1)
+    return vence
+
+
+def fatura_sugerida(compra, dia):
+    """O próximo vencimento depois da compra."""
+    vence = no_mes(compra.year, compra.month, dia)
+    return vence if vence > compra else no_mes(compra.year, compra.month, dia, 1)
+
+
+def dia_do_cartao(conexao, identificador):
+    r = conexao.execute('SELECT vencimento FROM cartoes WHERE id=?', (identificador,)).fetchone()
+    return r[0] if r else None
+
+
+def planejar(compra, parcelas, dia):
+    """(primeiro vencimento, {id da parcela em aberto: vencimento}) no dia do cartão.
+
+    Cada parcela fica no mês que o cronograma da compra lhe dá. Com a primeira já
+    paga, o primeiro vencimento é histórico e só marca o mês de partida.
+    """
+    inicio = date.fromisoformat(compra['primeiro_vencimento'])
+    if not any(p['numero'] == 1 and p['data_pagamento'] for p in parcelas):
+        inicio = primeira_fatura(date.fromisoformat(compra['data_compra']), inicio, dia)
+    return inicio.isoformat(), {
+        p['id']: no_mes(inicio.year, inicio.month, dia, p['numero'] - 1).isoformat()
+        for p in parcelas if not p['data_pagamento']}
+
+
+def alinhar(conexao, compra_id):
+    """Leva as parcelas em aberto ao vencimento do cartão. Quem chama abre a transação."""
+    compra = conexao.execute('SELECT * FROM compras WHERE id=?', (compra_id,)).fetchone()
+    dia = dia_do_cartao(conexao, compra['cartao_id'])
+    if dia is None or compra['cancelada']:
+        return
+    parcelas = conexao.execute('SELECT * FROM parcelas WHERE compra_id=?', (compra_id,)).fetchall()
+    primeiro, datas = planejar(compra, parcelas, dia)
+    conexao.execute('UPDATE compras SET primeiro_vencimento=? WHERE id=?', (primeiro, compra_id))
+    conexao.executemany('UPDATE parcelas SET vencimento=? WHERE id=?', [(v, i) for i, v in datas.items()])
+
+
 class Cartoes:
     def __init__(self, conexao):
         self.conexao = conexao
@@ -35,6 +107,9 @@ class Cartoes:
                 nome TEXT NOT NULL CHECK(length(trim(nome)) BETWEEN 1 AND 40),
                 cor TEXT NOT NULL,
                 ordem INTEGER NOT NULL DEFAULT 0)''')
+            # Vazio nos cartões que já existiam: nenhuma data muda até o dono informar o dia.
+            if 'vencimento' not in {r[1] for r in conexao.execute('PRAGMA table_info(cartoes)')}:
+                conexao.execute('ALTER TABLE cartoes ADD COLUMN vencimento INTEGER CHECK(vencimento BETWEEN 1 AND 31)')
             # Os quatro cartões iniciais surgem uma única vez; excluídos não voltam.
             if not existia:
                 for ordem, (nome, cor) in enumerate(PADRAO):
@@ -53,17 +128,43 @@ class Cartoes:
             raise ValueError('Cartão não encontrado.')
         return r
 
-    def salvar(self, nome, cor, identificador=None):
+    def compras_ativas(self, identificador):
+        return self.conexao.execute('SELECT * FROM compras WHERE cartao_id=? AND cancelada=0', (identificador,)).fetchall()
+
+    def impacto(self, identificador, vencimento):
+        """O que mudaria nas compras do cartão com este dia: compras, parcelas e novas vencidas."""
+        dia = validar_dia(vencimento)
+        total = dict(compras=0, parcelas=0, vencidas=0)
+        if dia is None:
+            return total
+        hoje = date.today().isoformat()
+        for compra in self.compras_ativas(identificador):
+            parcelas = self.conexao.execute('SELECT * FROM parcelas WHERE compra_id=?', (compra['id'],)).fetchall()
+            _, datas = planejar(compra, parcelas, dia)
+            mudam = [p for p in parcelas if datas.get(p['id'], p['vencimento']) != p['vencimento']]
+            total['compras'] += bool(mudam)
+            total['parcelas'] += len(mudam)
+            total['vencidas'] += sum(datas[p['id']] < hoje <= p['vencimento'] for p in mudam)
+        return total
+
+    def salvar(self, nome, cor, identificador=None, **campos):
+        """Sem `vencimento` nos campos, o dia do cartão fica como está."""
         nome = (nome or '').strip()
         if not 1 <= len(nome) <= 40:
             raise ValueError('Dê um nome ao cartão, com até 40 caracteres.')
         cor = validar_cor_cartao(cor)
+        dia = validar_dia(campos.get('vencimento'))
         with self.conexao:
             if identificador is None:
                 ordem = self.conexao.execute('SELECT COALESCE(MAX(ordem)+1, 0) FROM cartoes').fetchone()[0]
-                return self.conexao.execute('INSERT INTO cartoes(nome, cor, ordem) VALUES (?,?,?)', (nome, cor, ordem)).lastrowid
+                return self.conexao.execute('INSERT INTO cartoes(nome, cor, ordem, vencimento) VALUES (?,?,?,?)', (nome, cor, ordem, dia)).lastrowid
             self.obter(identificador)
             self.conexao.execute('UPDATE cartoes SET nome=?, cor=? WHERE id=?', (nome, cor, identificador))
+            if 'vencimento' in campos:
+                self.conexao.execute('UPDATE cartoes SET vencimento=? WHERE id=?', (dia, identificador))
+                if dia is not None:
+                    for compra in self.compras_ativas(identificador):
+                        alinhar(self.conexao, compra['id'])
             return identificador
 
     def excluir(self, identificador):
