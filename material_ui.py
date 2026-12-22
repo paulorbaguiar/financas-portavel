@@ -4,6 +4,7 @@ O efeito é desenhado localmente: não depende de transparência da janela nem
 captura o desktop. Os controles ttk mantêm edição, seleção e teclado nativos.
 """
 import fonte
+import math
 import tkinter as tk
 import time
 import subprocess
@@ -33,6 +34,22 @@ GREEN = '#345044'
 ACCENTS = (SURFACE, SURFACE, SURFACE, SURFACE)
 NAV = '#373633'
 NAV_TEXT = TEXT
+
+
+ARCO = tuple((math.cos(k*math.pi/24), math.sin(k*math.pi/24)) for k in range(13))
+
+
+def contorno(x1, y1, x2, y2, r):
+    """Pontos de um retângulo com cantos em arco de verdade. O polígono suavizado do Tk
+    só curva metade do raio pedido, e as pílulas saíam quadradas."""
+    r = max(0, min(r, (x2-x1)/2, (y2-y1)/2))
+    pontos = []
+    for cx, cy, a, b in ((x2-r, y1+r, 1, 0), (x2-r, y2-r, 0, 1), (x1+r, y2-r, -1, 0), (x1+r, y1+r, 0, -1)):
+        # (a, b) gira o quarto de círculo: topo-direita, base-direita, base-esquerda, topo-esquerda.
+        for c, s in ARCO:
+            dx, dy = (s, -c) if a == 1 else (c, s) if b == 1 else (-s, c) if a == -1 else (-c, -s)
+            pontos += (cx + r*dx, cy + r*dy)
+    return pontos
 
 
 class Animacao:
@@ -406,10 +423,8 @@ class Button(tk.Canvas):
             if getattr(self,'background_image',None):
                 self.create_image(0,0,anchor='nw',image=self.background_image)
             self.size=(w,h)
-            x1,y1,x2,y2,r=4,4,w-4,h-4,(h-8)/2
-            pontos=(x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,
-                    x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1)
-            self.surface_item=self.create_polygon(pontos,smooth=True,splinesteps=24,
+            pontos=contorno(4,4,w-4,h-4,(h-8)/2)
+            self.surface_item=self.create_polygon(pontos,
                 fill=self.cor_atual,outline=EDGE,width=1,tags='corpo')
             total = self.font.measure(self.label) + 28 if self.label else 20
             x = (w-total)/2

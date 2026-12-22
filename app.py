@@ -17,13 +17,14 @@ from tkinter import font as tkfont
 from material_ui import Frame, TEXT, SURFACE, PINK, MUTED
 from avisos import messagebox
 from modelo import Banco, moeda, valor_editavel, situacao, dinheiro, ler_data
-from resumo import calcular, mensal, panorama
+from resumo import calcular, mensal, panorama, mes_por_compra, meses_por_compra
 from assinaturas import Assinaturas, proximas
 from assinaturas_ui import TelaAssinaturas
 from ui_basica import field, table, date_field, choice_field, SeletorData
 from tabela_parcelas import TabelaParcelas
 from icones_compras import CampoIcone, nome_icone
-from acentos import CampoCor, CORES
+from acentos import CampoCor, cor_de_card, viva
+from identidade_ui import Historico, inicial
 from editorial_ui import Lista, destaque, detalhes_em_lista
 from cartoes import CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
@@ -35,6 +36,14 @@ from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA
 ORDEM_SECOES = {'inicio':0,'home':1,'compra':1,'parcela':1,'assinaturas':2,'assinatura':2}
 
 MESES = ('Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro')
+
+
+def quando(dia, hoje=None):
+    """Distância até o vencimento em palavras; longe de hoje, a data já basta."""
+    faltam=(date.fromisoformat(dia)-(hoje or date.today())).days
+    if faltam<0: return 'Atrasada há 1 dia' if faltam==-1 else f'Atrasada há {-faltam} dias'
+    if faltam<2: return 'Amanhã' if faltam else 'Hoje'
+    return f'Em {faltam} dias' if faltam<=14 else ''
 
 
 class PaginaRolavel(tk.Frame):
@@ -258,7 +267,7 @@ class Aplicativo:
         janela.title('Finanças pessoais')
         if os.name == 'nt' and (PASTA/'financas-pessoais.ico').exists():
             janela.iconbitmap(default=str(PASTA/'financas-pessoais.ico'))
-        janela.geometry('1200x860');janela.minsize(940,680)
+        janela.geometry('1200x860');janela.minsize(680,560)
         janela.protocol('WM_DELETE_WINDOW',self.fechar)
         janela.bind('<Destroy>',self.cancelar_transicao,add='+')
         self.criar_navegacao()
@@ -268,11 +277,30 @@ class Aplicativo:
         self.cortina=TransicaoPagina(self.area_paginas)
         self.pagina=None
         vincular_rolagem(janela,self.rolar)
+        self.vincular_atalhos()
         self.inicio()
         # A janela inteira acende ao abrir o app.
         aparecer(janela,duracao=0.5)
         if abertura:
             self.tocar_abertura()
+
+    def vincular_atalhos(self):
+        """Cmd no Mac, Ctrl nos outros: 1, 2 e 3 trocam de seção, N cadastra, Esc volta."""
+        tecla='Command' if self.janela.tk.call('tk','windowingsystem')=='aqua' else 'Control'
+        def nova():
+            self.nova_assinatura() if self.rota in ('assinaturas','assinatura') else self.nova_compra()
+        for sequencia,acao in ((f'<{tecla}-Key-1>',self.inicio),(f'<{tecla}-Key-2>',self.home),
+                (f'<{tecla}-Key-3>',self.abrir_assinaturas),(f'<{tecla}-n>',nova),('<Escape>',self.voltar_tecla)):
+            def atalho(event,acao=acao):
+                # As janelas de formulário têm o próprio teclado.
+                if not self.abrindo and event.widget.winfo_toplevel() is self.janela and not self.janela.grab_current():
+                    acao()
+                    return 'break'
+            self.janela.bind(sequencia,atalho)
+
+    def voltar_tecla(self):
+        voltar=getattr(self.pagina,'voltar',None)
+        if voltar: voltar()
 
     def tocar_abertura(self):
         """Logo animado sobre o app; a cascata da primeira página espera ele sair."""
@@ -287,11 +315,11 @@ class Aplicativo:
     def destino_abertura(self):
         self.janela.update_idletasks()
         mx,my=self.marca.centro(self.janela)
-        t=self.titulo
+        t=self.titulo if self.titulo.winfo_manager() else self.marca
         nx=t.winfo_rootx()-self.janela.winfo_rootx()+t.winfo_width()/2
         ny=t.winfo_rooty()-self.janela.winfo_rooty()+t.winfo_height()/2
         # O título é ancorado pela linha de base na coreografia.
-        fonte=tkfont.Font(font=t.cget('font'))
+        fonte=tkfont.Font(font=self.titulo.cget('font'))
         ny+=(fonte.metrics('ascent')-fonte.metrics('descent'))/2
         return {'marca':(mx,my,self.marca.lado),'nome':(nx,ny,fonte.actual('size'))}
 
@@ -317,6 +345,13 @@ class Aplicativo:
             button.pack(side='left',padx=2)
             self.nav_buttons[key]=button
         tk.Frame(self.janela,bg=PINK,height=1).pack(fill='x')
+        def adaptar(event):
+            # Janela estreita: o nome sai e a marca, que continua clicável, fica.
+            if event.width<780 and self.titulo.winfo_manager():
+                self.titulo.pack_forget()
+            elif event.width>=780 and not self.titulo.winfo_manager():
+                self.titulo.pack(side='left',padx=(0,32),after=self.marca)
+        self.sidebar.bind('<Configure>',adaptar)
 
     def atualizar_navegacao(self,rota):
         secao=rota[0] if isinstance(rota,tuple) else rota
@@ -410,7 +445,8 @@ class Aplicativo:
             if anterior:
                 pagina.lower(anterior)
             pagina.place(x=0,y=0,relwidth=1,relheight=1)
-            self.transicao_job=self.janela.after_idle(self.exibir_tela)
+            # Um timer, não after_idle: com a página anterior ainda animando, o ocioso nunca chegava.
+            self.transicao_job=self.janela.after(1,self.exibir_tela)
         return reutilizada
 
     @staticmethod
@@ -438,7 +474,7 @@ class Aplicativo:
         self.janela.update_idletasks()
         if self.cortina.winfo_manager() and self.neblina.opacidade<1:
             # Primeiro a tela atual se dissolve no fundo; a troca acontece encoberta.
-            self.neblina.animar(1,0.12,self.trocar_tela,self)
+            self.neblina.animar(1,0.07,self.trocar_tela,self)
             return
         self.trocar_tela()
 
@@ -471,7 +507,7 @@ class Aplicativo:
             # Deixa o Tk pintar a nova página antes de começar a revelá-la.
             self.janela.update_idletasks()
             # As listas começam a cascata enquanto a névoa ainda se dissolve.
-            palco(self.janela).revelar(pagina,atraso=0.05)
+            palco(self.janela).revelar(pagina,atraso=0.02)
             quadro=None
             if deslize and deslize!=(0,0):
                 dx,dy=deslize
@@ -482,7 +518,7 @@ class Aplicativo:
                     # Mola firme: chega com um assentamento quase imperceptível.
                     resto=1-MOLA_FIRME(t)
                     canvas.coords(item,round(dx*resto),round(dy*resto))
-            self.neblina.animar(0,0.42 if quadro else 0.30,None,self,quadro_extra=quadro)
+            self.neblina.animar(0,0.30 if quadro else 0.22,None,self,quadro_extra=quadro)
         elif anterior is None and self.abrindo:
             # A primeira página entra em cascata quando a cortina da abertura sobe.
             self.pagina_em_espera=pagina
@@ -490,21 +526,29 @@ class Aplicativo:
             palco(self.janela).revelar(pagina,atraso=None if anterior is not None else 0.0)
 
     def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None,modo=None):
-        topo=Frame(self.page);topo.pack(fill='x')
-        if voltar: IconButton(topo,'Voltar',voltar,'back').pack(side='left')
-        if info: IconButton(topo,'Informações',info,'info').pack(side='right')
-        if acao: Button(topo,acao[0],acao[1],primary=True).pack(side='right',padx=(0,8))
-        if extra: IconButton(topo,extra[0],extra[1],extra[2]).pack(side='right',padx=(0,8))
-        if modo: self.alternador(topo,*modo)
-        label=texto(self.page,titulo,size=30,bold=True,justify='left',anchor='w',wraplength=800)
-        label.configure(font=(fonte.SERIFA,28))
-        label.pack(fill='x',padx=20,pady=(14,10 if subtitulo else 28))
+        self.pagina.voltar=voltar
+        topo=Frame(self.page);topo.pack(fill='x',pady=(0,6 if subtitulo else 14))
+        topo.columnconfigure(1,weight=1)
+        if voltar: IconButton(topo,'Voltar',voltar,'back').grid(row=0,column=0,padx=(0,10))
+        acoes=Frame(topo);acoes.grid(row=0,column=2,sticky='e')
+        if info: IconButton(acoes,'Informações',info,'info').pack(side='right')
+        if acao: Button(acoes,acao[0],acao[1],primary=True).pack(side='right',padx=(0,8))
+        if extra: IconButton(acoes,extra[0],extra[1],extra[2]).pack(side='right',padx=(0,8))
+        if modo: self.alternador(acoes,*modo)
+        letra=tkfont.Font(self.janela,family=fonte.SERIFA,size=28)
+        label=texto(topo,titulo,justify='left',anchor='w',wraplength=800)
+        label.configure(font=letra);label.letra=letra
+        label.grid(row=0,column=1,sticky='ew')
         def ajustar_titulo(event):
-            if event.width!=int(str(label.cget('wraplength'))):
-                label.configure(wraplength=max(1,event.width))
-        label.bind('<Configure>',ajustar_titulo)
+            # O título divide a linha com as ações; se não couber inteiro, ganha uma linha só dele.
+            livre=event.width-acoes.winfo_reqwidth()-(62 if voltar else 0)-16
+            junto=letra.measure(titulo)<=livre
+            if junto: label.grid_configure(row=0,column=1,columnspan=1,pady=0)
+            else: label.grid_configure(row=1,column=0,columnspan=3,pady=(8,0))
+            label.configure(wraplength=max(1,event.width))
+        topo.bind('<Configure>',ajustar_titulo)
         if subtitulo:
-            texto(self.page,subtitulo,muted=True,justify='left',anchor='w',wraplength=800).pack(fill='x',padx=20,pady=(0,24))
+            texto(self.page,subtitulo,muted=True,size=12,justify='left',anchor='w',wraplength=800).pack(fill='x',padx=62 if voltar else 0,pady=(0,14))
 
     def informacoes(self,titulo,dados=(),nota='',nome=''):
         body=self.criar_popup(titulo)
@@ -557,20 +601,12 @@ class Aplicativo:
             campo.bind('<<ComboboxSelected>>',selecionar)
         historico,saldo,do_mes=panorama(self.banco,periodo)
         _,comprado,pago=historico[-1]
-        destaque(self.page,'Parcelas pagas no mês',moeda(pago))
+        self.destaque_do_mes(periodo,do_mes)
         detalhes_em_lista(self.page,[
+            ('Parcelas pagas no mês',moeda(pago)),
             ('Compras no mês',moeda(comprado)),
-            ('A pagar no mês',moeda(do_mes)),
             ('Total em aberto hoje',moeda(saldo))])
-        texto(self.page,'Histórico mensal',size=17,bold=True).pack(anchor='w',pady=(15,2))
-        grade=Frame(self.page);grade.pack(fill='x',pady=(0,8))
-        grade.columnconfigure(0,weight=1)
-        for coluna,titulo in enumerate(('Mês','Compras feitas','Parcelas pagas')):
-            texto(grade,titulo,muted=True).grid(row=0,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=4)
-        for i,(chave,contratado,desembolso) in enumerate(reversed(historico),1):
-            rotulo=MESES[int(chave[5:])-1]+' '+chave[:4]
-            for coluna,valor in enumerate((rotulo,moeda(contratado),moeda(desembolso))):
-                texto(grade,valor,bold=i==1).grid(row=i,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=2)
+        self.historico_mensal(periodo,historico)
         texto(self.page,'Vencimentos',size=18,bold=True).pack(anchor='w',pady=(6,10))
         atual=periodo==hoje.replace(day=1)
         limite=periodo.isoformat()[:7]+'-31'
@@ -582,7 +618,8 @@ class Aplicativo:
             ORDER BY p.vencimento,p.id""",('0001-01-01' if atual else periodo.isoformat(),limite))
         for p in parcelas:
             dia=p['vencimento']
-            estado='Atrasada · ' if dia<hoje.isoformat() else ''
+            estado=quando(dia,hoje)
+            estado=estado+' · ' if estado else ''
             agenda.append((dia,'parcela',p['id'],p['descricao'],estado+f'Parcela {p["numero"]} de {p["quantidade"]}',p['valor'],p['accent'],p['icone']))
         for r in self.assinaturas_banco.listar():
             # O cadastro registra a previsão atual, sem histórico de cobranças de assinatura.
@@ -590,14 +627,15 @@ class Aplicativo:
                 continue
             datas=proximas(r,max(hoje,periodo),1)
             if datas and datas[0].isoformat()<=limite:
-                agenda.append((datas[0].isoformat(),'assinatura',r['id'],r['nome'],r['tipo']+' · cobrança prevista',r['valor'],r['accent'],'credit-card'))
+                agenda.append((datas[0].isoformat(),'assinatura',r['id'],r['nome'],r['tipo']+' · cobrança prevista',r['valor'],r['accent'],''))
         lista=self.pagina.agenda=Lista(self.page)
         agenda.sort()
         def mostrar_lote():
             inicio=len(lista.itens)
             for dia,tipo,ident,nome,sub,valor,cor,icone in agenda[inicio:inicio+30]:
                 lista.linha((tipo,ident),nome,sub,self.data(dia),moeda(valor),cor,icone,
-                    lambda t=tipo,i=ident:self.abrir_da_agenda(t,i))
+                    lambda t=tipo,i=ident:self.abrir_da_agenda(t,i),
+                    letra=inicial(nome) if tipo=='assinatura' else '',atrasada=dia<hoje.isoformat())
             if len(lista.itens)==len(agenda):
                 mais.pack_forget()
         mais=Button(self.page,'Mostrar mais vencimentos',mostrar_lote)
@@ -612,11 +650,58 @@ class Aplicativo:
                 adiante=self.pagina.agenda=Lista(self.page)
                 for dia,tipo,ident,nome,sub,valor,cor,icone in proximos:
                     adiante.linha((tipo,ident),nome,sub,self.data(dia),moeda(valor),cor,icone,
-                        lambda t=tipo,i=ident:self.abrir_da_agenda(t,i))
+                        lambda t=tipo,i=ident:self.abrir_da_agenda(t,i),letra=inicial(nome) if tipo=='assinatura' else '')
                 return
             acoes=Frame(self.page);acoes.pack(anchor='w')
             Button(acoes,'Nova compra',self.nova_compra).pack(side='left')
             Button(acoes,'Nova assinatura',self.nova_assinatura).pack(side='left',padx=6)
+
+    def destaque_do_mes(self,periodo,falta):
+        """Quanto falta pagar no mês e de que compras esse valor é feito."""
+        parcelas=mes_por_compra(self.banco,periodo)
+        pagas=sum(bool(p['data_pagamento']) for p in parcelas)
+        nome=MESES[periodo.month-1].lower()
+        itens=[dict(nome=p['descricao'],valor=p['valor'],cor=viva(p['accent']),icone=p['icone'],paga=bool(p['data_pagamento']),
+            detalhe=f'{moeda(p["valor"])}  ·  parcela {p["numero"]} de {p["quantidade"]}'+(', paga' if p['data_pagamento'] else ''),
+            abrir=lambda i=p['id']:self.abrir_da_agenda('parcela',i)) for p in parcelas]
+        contexto=(f'{pagas} de {len(parcelas)} parcelas do mês pagas' if len(parcelas)!=1 else
+            'A única parcela do mês está '+('paga' if pagas else 'em aberto')) if parcelas else 'Nenhuma parcela vence neste mês'
+        destaque(self.page,f'Falta pagar em {nome}',moeda(falta),contexto,composicao=itens)
+
+    def historico_mensal(self,periodo,historico):
+        topo=Frame(self.page);topo.pack(fill='x',pady=(18,4))
+        texto(topo,'Mês a mês',size=17,bold=True).pack(side='left')
+        em_tabela=self.preferencias.get('historico_tabela') is True
+        area=Frame(self.page);area.pack(fill='x',pady=(0,8))
+        def rotulo(chave,inteiro):
+            mes=MESES[int(chave[5:])-1]
+            return f'{mes} {chave[:4]}' if inteiro else mes[:3].lower()+(f' {chave[2:4]}' if chave[5:]=='01' else '')
+        def escolher(chave):
+            self.periodo_inicio=date.fromisoformat(chave+'-01')
+            self.inicio()
+        def montar():
+            for filho in area.winfo_children(): filho.destroy()
+            if not em_tabela:
+                meses=meses_por_compra(self.banco,periodo)
+                for m in meses:
+                    for parte in m['partes']: parte['cor']=viva(parte['accent'])
+                self.pagina.historico=Historico(area,meses,periodo.isoformat()[:7],rotulo,moeda,escolher)
+                self.pagina.historico.pack(fill='x')
+                return
+            area.columnconfigure(0,weight=1)
+            for coluna,titulo in enumerate(('Mês','Compras feitas','Parcelas pagas')):
+                texto(area,titulo,muted=True).grid(row=0,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=4)
+            for i,(chave,contratado,desembolso) in enumerate(reversed(historico),1):
+                for coluna,valor in enumerate((rotulo(chave,True),moeda(contratado),moeda(desembolso))):
+                    texto(area,valor,bold=i==1).grid(row=i,column=coluna,sticky='w' if coluna==0 else 'e',padx=8,pady=2)
+        def alternar():
+            nonlocal em_tabela
+            em_tabela=not em_tabela
+            self.preferencias['historico_tabela']=em_tabela
+            self.salvar_preferencias()
+            montar()
+        IconButton(topo,'Alternar entre gráfico e tabela',alternar,'list').pack(side='right')
+        montar()
 
     def proximos_vencimentos(self,periodo,quantidade=5):
         """Mês sem pendências: mostra o que vem depois, em vez de uma tela vazia."""
@@ -632,7 +717,7 @@ class Aplicativo:
         for r in self.assinaturas_banco.listar():
             datas=proximas(r,depois,1)
             if datas:
-                itens.append((datas[0].isoformat(),'assinatura',r['id'],r['nome'],r['tipo']+' · cobrança prevista',r['valor'],r['accent'],'credit-card'))
+                itens.append((datas[0].isoformat(),'assinatura',r['id'],r['nome'],r['tipo']+' · cobrança prevista',r['valor'],r['accent'],''))
         itens.sort()
         return itens[:quantidade]
 
@@ -642,6 +727,7 @@ class Aplicativo:
             ('Compras feitas','Valor integral das compras feitas no mês, inclusive as parceladas. Compras canceladas ficam fora da soma.'),
             ('Falta pagar','Parcelas que vencem no mês escolhido e continuam em aberto hoje.'),
             ('Total em aberto hoje','Saldo de todas as parcelas pendentes, de qualquer mês.'),
+            ('Mês a mês','Cada bloco é uma compra, na cor dela. Cor cheia é o que foi pago no mês; cor apagada é o que vence nele e continua em aberto. Clique num mês para abri-lo.'),
             ('Vencimentos','Parcelas pendentes do período e cobranças previstas de assinaturas. No mês atual, entram também as parcelas atrasadas de meses anteriores.')],
             'As assinaturas aparecem como previsão na agenda. Só pagamentos de parcelas entram no total pago.')
 
@@ -682,11 +768,16 @@ class Aplicativo:
         if self.limpar_tela('home'): return
         r=self.geral=calcular(self.banco)
         area=None
-        self.cabecalho('Compras parceladas',voltar=self.inicio,acao=('＋ Nova compra',self.nova_compra),info=self.sobre_compras,
+        self.cabecalho('Compras parceladas',acao=('＋ Nova compra',self.nova_compra),info=self.sobre_compras,
             extra=('Ocultar compras quitadas' if self.mostrar_quitadas else 'Mostrar compras quitadas',
                 self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'),
             modo=('compras',lambda:self.conteudo_compras(area,r),self.recarregar_home))
-        destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos')
+        registros={c['id']:c for c in self.banco.listar()}
+        itens=[dict(nome=c['descricao'],valor=c['saldo'],cor=viva(registros[c['id']]['accent']),icone=registros[c['id']]['icone'],
+            detalhe=f'{moeda(c["saldo"])} em aberto  ·  {c["quitadas"]} de {c["quantidade"]} pagas',
+            abrir=lambda i=c['id']:self.compra(i)) for c in r['compras'] if c['saldo']]
+        destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),
+            f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos',composicao=itens)
         self.mensal_box=Frame(self.page);self.mensal_box.pack(fill='x',pady=4)
         self.atualizar_mes()
         area=Frame(self.page);area.pack(fill='x')
@@ -718,10 +809,13 @@ class Aplicativo:
         self.lista=Lista(area, compras=True, cartas=True)
         for c,rcompra in visiveis:
             proxima=rcompra['valor_proximo']
-            self.lista.linha(c['id'],c['descricao'],rcompra['situacao'],self.data(rcompra['proximo']),
+            q,n=rcompra['quitadas'],rcompra['quantidade']
+            situacao_compra=rcompra['situacao'] if c['cancelada'] or not rcompra['faltam'] else f'{q} de {n} pagas · '+rcompra['situacao']
+            self.lista.linha(c['id'],c['descricao'],situacao_compra,self.data(rcompra['proximo']),
                 moeda(proxima) if proxima is not None else '—',c['accent'],c['icone'],
                 lambda i=c['id']:self.compra(i),(lambda i=c['id']:self.pagar_proxima(i)) if proxima is not None else None,
-                total_compra=moeda(c['valor_total']),saldo=moeda(rcompra['saldo']))
+                total_compra=moeda(c['valor_total']),saldo=moeda(rcompra['saldo']),parcelas=(q,n),
+                atrasada=bool(rcompra['proximo']) and rcompra['proximo']<date.today().isoformat())
         if not registros:
             self.painel('Nenhuma compra cadastrada',area)
         elif not self.lista.itens:
@@ -919,6 +1013,7 @@ class Aplicativo:
         texto(grid,'Cor',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['accent']=CampoCor(grid,valores.get('accent','Branco'))
         self.campos['accent'].grid(row=7,column=1,sticky='ew',pady=10)
+        self.campos['accent'].ao_mudar(self.campos['icone'].pintar)
         texto(grid,'Cartão (opcional)',size=12,bold=True).grid(row=8,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['cartao']=CampoCartao(grid,self.banco.cartoes.listar(),valores.get('cartao'))
         self.campos['cartao'].grid(row=8,column=1,sticky='ew',pady=10)
@@ -943,11 +1038,12 @@ class Aplicativo:
         self.cabecalho(c['descricao'],voltar=self.home,
             acao=None if c['cancelada'] else ('Editar compra',lambda:self.formulario_compra(identificador)),
             info=lambda:self.sobre_compra(identificador))
-        destaque(self.page,'Saldo restante',moeda(r['saldo']),r['situacao'],CORES[c['accent']],icone=c['icone'])
+        destaque(self.page,'Saldo restante',moeda(r['saldo']),f'{r["quitadas"]} de {r["quantidade"]} pagas · '+r['situacao'],
+            cor_de_card(c['accent']),icone=c['icone'],parcelas=(r['quitadas'],r['quantidade']))
         detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos'])),
             ('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id']))])
         box=self.painel()
-        texto(box,'Parcelas',size=25,bold=True).pack(anchor='center',pady=(0,18))
+        texto(box,'Parcelas',size=17,bold=True).pack(anchor='w',pady=(8,4))
         self.lista_parcelas=TabelaParcelas(box,self.banco.parcelas(identificador),c['cancelada'],self.parcela,pagar=self.pagar_parcela)
         self.lista_parcelas.pack(fill='x')
         Button(self.page,'Atualizar reembolso' if c['cancelada'] else 'Cancelar compra',self.formulario_cancelamento).pack(anchor='center',pady=(18,12))
@@ -992,7 +1088,7 @@ class Aplicativo:
         c=next(c for c in self.banco.listar() if c['id']==self.compra_id)
         self.cabecalho(f'Parcela {p["numero"]} de {c["quantidade"]}',c['descricao'],lambda:self.voltar_detalhe('parcela',identificador,lambda:self.compra(p['compra_id'])),info=lambda:self.sobre_parcela(identificador))
         estado='Cancelada' if c['cancelada'] and not p['data_pagamento'] else situacao(p)
-        destaque(self.page,'Valor da parcela',moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),CORES[c['accent']],icone=c['icone'])
+        destaque(self.page,'Valor da parcela',moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),cor_de_card(c['accent']),icone=c['icone'])
         if p['data_pagamento']:
             detalhes_em_lista(self.page,[('Valor pago',moeda(p['valor_pago'])),('Data de pagamento',self.data(p['data_pagamento'])),('Desconto',moeda(p['valor']-p['valor_pago']))])
         if c['cancelada']:

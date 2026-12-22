@@ -18,6 +18,7 @@ Tudo fica na raiz, sem pacotes.
 - `*_ui.py`, `tabela_parcelas.py`, `ui_basica.py`, `avisos.py`, `efeitos.py`, `tema.py`: telas e componentes.
 - `material_ui.py`: tema ativo (creme, superfícies planas). `neumorfismo.py` só reexporta, por compatibilidade.
 - `editorial_ui.py`: resumo e linhas de consulta compartilhados; `Lista(..., cartas=True)` liga as linhas em cards.
+- `identidade_ui.py`: a cor e o ícone da compra em uso: `Bolha`, `Parcelinhas` (um traço por parcela), `Faixa` (composição do valor nos cards de resumo) e `Historico` (gráfico mês a mês).
 - `movimento.py`: motor de animação. `abertura.py` + `logo.py`: abertura animada.
 - `fonte.py`, `icones_ui.py`, `icones_compras.py`, `acentos.py`: tipografia, ícones e cores das cartas.
 - `recursos/phosphor/`: ícones Phosphor (MIT) já renderizados em PNG.
@@ -47,6 +48,9 @@ Rode os arquivos que a mudança toca e, antes do PR, todos os `testes*.py`, um a
 
 - **Animações** passam por `movimento.py` (`Relogio`, `tween`, `Mola`, `Palco`, durações `MICRO`/`CURTO`/`MEDIO`/`LONGO`/`ENFASE`). Não crie loops de `after` próprios para animar. Respeite "Reduzir movimento" (`movimento.reduzido(widget)`).
 - **Ícones** são Phosphor: duotone nas compras, regular na interface. Os ids do catálogo continuam os ids antigos (Tabler) para não migrar o banco; o campo `phosphor` diz o desenho.
+- **Cor da compra**: use `acentos.viva(nome)` em superfícies pequenas (bolhas, traços, faixa, gráfico) e `acentos.cor_de_card(nome)` no card de resumo cheio; texto por cima sai de `acentos.tinta(cor)`. A cor nunca vai sozinha: leva ícone, inicial ou nome.
+- **Cantos**: `material_ui.contorno` devolve arcos de verdade; não use `smooth=True` com ele.
+- **Janela estreita**: o mínimo é 680 px. Colunas secundárias saem em `Lista.CORTES`; teste em 680, 940 e 1200.
 - **Fontes**: leia `fonte.FAMILIA` (texto, Avenir Next no Mac) e `fonte.SERIFA` (títulos, Charter no Mac) na hora de desenhar. Não fixe nomes de fonte. Exceção: `logo.py` usa Georgia.
 - **Cards** de linha só nas listas de compras parceladas e de assinaturas. O resto (Visão geral, tabela de parcelas, Seus cartões) fica como tabela com divisórias. Não espalhe cards sem pedido.
 - Dinheiro em centavos; formatação via helpers de `modelo.py` (`dinheiro`, `moeda`).

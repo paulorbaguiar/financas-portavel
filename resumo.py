@@ -1,4 +1,5 @@
 """Resumo calculado a partir dos registros, sem alterar pagamentos."""
+from collections import OrderedDict
 from datetime import date, timedelta
 
 
@@ -82,6 +83,43 @@ def mensal(banco, ano, mes, hoje=None):
                 r['pago'] += p['valor_pago']
                 r['descontos'] += p['valor'] - p['valor_pago']
     return r
+
+
+def mes_por_compra(banco, periodo):
+    """Parcelas que vencem no mês, por compra: a composição do card da Visão geral."""
+    return banco.conexao.execute("""
+        SELECT p.id,p.numero,p.valor,p.data_pagamento,c.descricao,c.quantidade,c.accent,c.icone
+        FROM parcelas p JOIN compras c ON c.id=p.compra_id
+        WHERE c.cancelada=0 AND p.vencimento BETWEEN ? AND ? ORDER BY p.valor DESC,p.id""",
+        (periodo.isoformat(),periodo.isoformat()[:7]+'-31')).fetchall()
+
+
+def meses_por_compra(banco, periodo, antes=5, depois=6):
+    """Meses em volta do período: pago pela data do pagamento, a pagar pelo vencimento."""
+    indice=(periodo.year-1)*12+periodo.month-1
+    meses=OrderedDict()
+    for i in range(max(0,indice-antes),min(9999*12-1,indice+depois)+1):
+        ano,mes=divmod(i,12)
+        meses[date(ano+1,mes+1,1).isoformat()[:7]]=dict(contratado=0,pago=0,aberto=0,partes={})
+    limites=(next(iter(meses))+'-01',next(reversed(meses))+'-31')
+    conexao=banco.conexao
+    for mes,valor in conexao.execute("""
+            SELECT substr(data_compra,1,7),sum(valor_total) FROM compras
+            WHERE cancelada=0 AND data_compra BETWEEN ? AND ? GROUP BY 1""",limites):
+        meses[mes]['contratado']=valor
+    # Pagamentos de compras canceladas continuam sendo dinheiro que saiu, como em panorama().
+    for tipo,consulta in (('pago',"""
+            SELECT substr(p.data_pagamento,1,7),sum(p.valor_pago),c.id,c.accent
+            FROM parcelas p JOIN compras c ON c.id=p.compra_id
+            WHERE p.data_pagamento BETWEEN ? AND ? GROUP BY 1,c.id ORDER BY c.id"""),('aberto',"""
+            SELECT substr(p.vencimento,1,7),sum(p.valor),c.id,c.accent
+            FROM parcelas p JOIN compras c ON c.id=p.compra_id
+            WHERE c.cancelada=0 AND p.data_pagamento IS NULL AND p.vencimento BETWEEN ? AND ?
+            GROUP BY 1,c.id ORDER BY c.id""")):
+        for mes,valor,compra,accent in conexao.execute(consulta,limites):
+            meses[mes][tipo]+=valor
+            meses[mes]['partes'].setdefault(compra,dict(compra=compra,accent=accent,pago=0,aberto=0))[tipo]=valor
+    return [dict(m,mes=mes,partes=[m['partes'][c] for c in sorted(m['partes'])]) for mes,m in meses.items()]
 
 
 def panorama(banco, periodo):

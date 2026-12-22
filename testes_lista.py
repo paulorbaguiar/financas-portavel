@@ -2,7 +2,7 @@
 import unittest
 from app import Aplicativo, tk
 from modelo import Banco
-from acentos import PASTEIS, CORES, tons, tinta
+from acentos import PASTEIS, CORES, tons, tinta, viva
 from icones_compras import foto
 
 
@@ -52,8 +52,8 @@ class CartasTests(unittest.TestCase):
         marca=linha.grid_slaves(row=0,column=1)[0]
         # Ícone num círculo da cor da compra, como no modo cartão.
         circulo=marca.find_withtag('all')[0]
-        self.assertEqual(marca.itemcget(circulo,'fill'),CORES['Lilás'])
-        self.assertEqual(str(marca.imagem),str(foto(linha,'shirt',22,tinta(CORES['Lilás']))))
+        self.assertEqual(marca.itemcget(circulo,'fill'),viva('Lilás'))
+        self.assertEqual(str(marca.imagem),str(foto(linha,'shirt',23,tinta(viva('Lilás')))))
         self.assertEqual(marca.cget('bg'),linha.cget('bg'))
 
     def test_linhas_sao_cartas_separadas_com_cantos_arredondados(self):

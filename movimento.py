@@ -145,6 +145,18 @@ def existe(widget):
         return False
 
 
+def na_janela(widget):
+    """O widget está na parte da página que a janela mostra? O que está abaixo da dobra
+    nasce pronto: animar o que ninguém vê só rouba quadros do que está à vista."""
+    try:
+        janela = widget.winfo_toplevel()
+        topo, alto = janela.winfo_rooty(), janela.winfo_height()
+        y = widget.winfo_rooty()
+        return alto <= 1 or topo - widget.winfo_height() <= y <= topo + alto
+    except tk.TclError:
+        return False
+
+
 def reduzido(widget):
     try:
         return bool(getattr(widget._root(), 'movimento_reduzido', False))
