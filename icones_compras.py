@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
 from acentos import tinta
+from formas import disco, forma
 from material_ui import Frame, Popup, IconButton, texto, fundo, TEXT, MUTED, INSET, EDGE, HOVER
 
 PASTA=Path(__file__).resolve().parent/'recursos'/'phosphor'
@@ -107,10 +108,8 @@ class ItemIcone(tk.Canvas):
         self.delete('all')
         w,h=self.winfo_width(),self.winfo_height();r=14
         if w<2:return
-        self.create_polygon(4+r,4,w-4-r,4,w-4,4,w-4,4+r,w-4,h-4-r,w-4,h-4,
-            w-4-r,h-4,4+r,h-4,4,h-4,4,h-4-r,4,4+r,4,4,
-            smooth=True,splinesteps=20,fill=HOVER if self.hover or self.selecionado else INSET,
-            outline=TEXT if self.focus_get()==self or self.selecionado else EDGE)
+        forma(self,4,4,w-4,h-4,r,HOVER if self.hover or self.selecionado else INSET,
+            TEXT if self.focus_get()==self or self.selecionado else EDGE)
         self.create_image(w/2,29,image=self.imagem)
         self.create_text(w/2,68,text=self.icone['nome'],width=max(1,w-12),justify='center',fill=TEXT,font=(fonte.FAMILIA,9))
 
@@ -200,7 +199,7 @@ class CampoIcone(Frame):
     def atualizar(self):
         # A prévia é a mesma bolha das listas, já na cor escolhida.
         self.preview.delete('all')
-        self.preview.create_oval(1,1,47,47,fill=self.cor,outline='')
+        disco(self.preview,24,24,23,self.cor)
         self.preview.foto=foto(self.preview,self.valor,28,tinta(self.cor))
         self.preview.create_image(24,24,image=self.preview.foto)
         self.nome.configure(text=nome_icone(self.valor))

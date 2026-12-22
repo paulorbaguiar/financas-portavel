@@ -48,12 +48,15 @@ class DestaqueTests(unittest.TestCase):
         self.assertLessEqual(box.bbox('nome')[3], box.bbox('valor')[1])
         self.assertLessEqual(box.bbox('nome')[2], box.winfo_width())
 
-    def test_icone_flutua_e_a_sombra_fica_no_chao(self):
+    def test_icone_fica_parado_e_sem_sombra(self):
+        self.root.movimento_reduzido = False
         box = self.abre(icone='headphones')
-        icone, sombra = box.coords('icone'), box.coords('sombra')
-        box.erguer(6)
-        self.assertEqual(box.coords('icone')[1], icone[1] - 6)
-        self.assertEqual(box.coords('sombra'), sombra)
+        posicao = box.coords('icone')
+        box.event_generate('<Enter>')
+        for _ in range(20):
+            self.root.update(); self.root.after(20)
+            self.assertEqual(box.coords('icone'), posicao)
+        self.assertFalse(box.find_withtag('sombra'))
 
     def test_assinatura_sem_imagem_leva_a_inicial(self):
         box = self.abre('Spotify', letra='S')

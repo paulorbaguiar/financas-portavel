@@ -4,7 +4,6 @@ O efeito é desenhado localmente: não depende de transparência da janela nem
 captura o desktop. Os controles ttk mantêm edição, seleção e teclado nativos.
 """
 import fonte
-import math
 import tkinter as tk
 import time
 import subprocess
@@ -15,6 +14,7 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageTk, ImageOps, ImageChops
 
 from acentos import contraste, tinta
+from formas import cantos, forma, repintar
 from icones_ui import desenhar, icone_da_acao
 from movimento import (tween, cubica, Mola, ENTRADA, SAIDA, PADRAO, MOLA_FIRME, LONGO,
                        misturar as misturar_cor, reduzido, palco, depois)
@@ -35,22 +35,6 @@ GREEN = '#345044'
 ACCENTS = (SURFACE, SURFACE, SURFACE, SURFACE)
 NAV = '#373633'
 NAV_TEXT = TEXT
-
-
-ARCO = tuple((math.cos(k*math.pi/24), math.sin(k*math.pi/24)) for k in range(13))
-
-
-def contorno(x1, y1, x2, y2, r):
-    """Pontos de um retângulo com cantos em arco de verdade. O polígono suavizado do Tk
-    só curva metade do raio pedido, e as pílulas saíam quadradas."""
-    r = max(0, min(r, (x2-x1)/2, (y2-y1)/2))
-    pontos = []
-    for cx, cy, a, b in ((x2-r, y1+r, 1, 0), (x2-r, y2-r, 0, 1), (x1+r, y2-r, -1, 0), (x1+r, y1+r, 0, -1)):
-        # (a, b) gira o quarto de círculo: topo-direita, base-direita, base-esquerda, topo-esquerda.
-        for c, s in ARCO:
-            dx, dy = (s, -c) if a == 1 else (c, s) if b == 1 else (-s, c) if a == -1 else (-c, -s)
-            pontos += (cx + r*dx, cy + r*dy)
-    return pontos
 
 
 class Animacao:
@@ -386,17 +370,11 @@ class Panel(tk.Canvas):
         x,y=margem,margem
         direita,base=max(x,w-margem),max(y,h-margem)
         raio=min(22,(direita-x)/2,(base-y)/2)
-        pontos=(x+raio,y,direita-raio,y,direita,y,direita,y+raio,
-                direita,base-raio,direita,base,direita-raio,base,x+raio,base,
-                x,base,x,base-raio,x,y+raio,x,y)
         cor=INSET if h<=80 else self.card_color
-        if hasattr(self,'superficie_item'):
-            self.coords(self.superficie_item,*pontos)
-            self.itemconfigure(self.superficie_item,fill=cor)
-        else:
-            self.superficie_item=self.create_polygon(pontos,smooth=True,splinesteps=24,
-                fill=cor,outline='',tags='surface')
-            self.tag_lower('surface')
+        self.delete('surface')
+        self.create_rectangle(x,y,direita,base,fill=cor,outline='',width=0,tags='surface')
+        cantos(self,x,y,direita,base,raio,self.outer_color,tags='surface')
+        self.tag_lower('surface')
 
     def destroy(self):
         if self.render_job:
@@ -420,6 +398,7 @@ class Button(tk.Canvas):
                          width=width or self.font.measure(self.label)+64, height=48, cursor='hand2')
         self.pressed = self.mouse_focus = self.hover = False
         self.draw_state=None
+        self.borda=('',1)
         self.movimento=Animacao(self)
         # Escala física: aproxima ao passar o mouse, afunda no clique e volta quicando.
         self.escala_aplicada=1.0
@@ -451,15 +430,12 @@ class Button(tk.Canvas):
         state=(w,h,self.pressed,self.hover,focused)
         if state==self.draw_state or w<=1 or h<=1: return
         self.draw_state=state
-        # Geometria vetorial fixa: hover/clique mudam só a cor, sem gerar bitmaps.
         if not hasattr(self,'surface_item') or self.size!=(w,h):
             self.delete('all')
             if getattr(self,'background_image',None):
                 self.create_image(0,0,anchor='nw',image=self.background_image)
             self.size=(w,h)
-            pontos=contorno(4,4,w-4,h-4,(h-8)/2)
-            self.surface_item=self.create_polygon(pontos,
-                fill=self.cor_atual,outline=self.tintas.borda,width=1,tags='corpo')
+            self.surface_item=forma(self,4,4,w-4,h-4,(h-8)/2,self.cor_atual,self.tintas.borda)
             total = self.font.measure(self.label) + 28 if self.label else 20
             x = (w-total)/2
             if self.so_texto:
@@ -476,20 +452,33 @@ class Button(tk.Canvas):
         alvo=(t.forte_realce if ativo else t.forte) if self.primary else (t.realce if ativo else t.botao)
         if self.custom_fill:
             alvo=(self.custom_hover or self.custom_fill) if self.hover or self.pressed else self.custom_fill
-        self.itemconfigure(self.surface_item,outline=self.tintas.texto if focused else self.tintas.suave if self.contornado else alvo,width=2 if focused else 1)
+        # Sem foco nem contorno, a borda some no preenchimento, inclusive no meio da troca de cor.
+        self.borda=(self.tintas.texto,2) if focused else (self.tintas.suave,1) if self.contornado else ('',1)
         self.movimento.cancelar()
         if self.pressed:
             self.cor_atual=alvo
-            self.itemconfigure(self.surface_item,fill=alvo)
+            self.pintar_superficie()
         else:
             origem=tuple(int(self.cor_atual[i:i+2],16) for i in (1,3,5))
             destino=tuple(int(alvo[i:i+2],16) for i in (1,3,5))
             def pintar(t):
                 self.cor_atual='#'+''.join(f'{round(a+(b-a)*t):02x}' for a,b in zip(origem,destino))
-                self.itemconfigure(self.surface_item,fill=self.cor_atual)
+                self.pintar_superficie()
             duracao=self.duracao_cor or 0.09
             self.duracao_cor=None
-            if self.cor_atual!=alvo: self.movimento.iniciar(pintar,duracao,curva=PADRAO if duracao>0.1 else cubica)
+            if self.cor_atual==alvo: self.pintar_superficie()
+            else: self.movimento.iniciar(pintar,duracao,curva=PADRAO if duracao>0.1 else cubica)
+
+    def pintar_superficie(self):
+        """A pílula na cor, na borda e na escala atuais."""
+        if self.cor_atual==self.cget('bg') and not self.borda[0]:
+            # Transparente (o botão de abrir das linhas): nada a desenhar a cada troca de cor.
+            self.itemconfigure(self.surface_item,state='hidden')
+            return
+        self.itemconfigure(self.surface_item,state='normal')
+        w,h=self.size
+        x,y=(w/2-4)*self.escala_aplicada,(h/2-4)*self.escala_aplicada
+        repintar(self,self.surface_item,w/2-x,h/2-y,w/2+x,h/2+y,y,self.cor_atual,*self.borda)
 
     def _escalar(self, valor):
         w,h=self.winfo_width(),self.winfo_height()
@@ -497,6 +486,7 @@ class Button(tk.Canvas):
         if abs(fator-1)>1e-5 and w>1:
             self.scale('corpo',w/2,h/2,fator,fator)
             self.escala_aplicada=valor
+            if hasattr(self,'surface_item'): self.pintar_superficie()
 
     def _deslocar(self, valor):
         delta=valor-self.deslocamento_aplicado
@@ -558,7 +548,7 @@ class Button(tk.Canvas):
             for item in self.find_withtag('conteudo'):
                 self.itemconfigure(item,**({'image':self.icon_image} if self.type(item)=='image' else {'fill':ink}))
         if hasattr(self,'surface_item'):
-            self.itemconfigure(self.surface_item,fill=fill,outline=fill)
+            self.pintar_superficie()
 
     def cores(self,fill,ink,hover_color,animar=False):
         """Atualiza a seleção da navegação sem trocar seu componente."""

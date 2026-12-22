@@ -110,6 +110,7 @@ class CampoCor:
     """Constrói o controle apenas quando a UI pede; mantém importação do modelo leve."""
     def __new__(cls,parent,nome='Branco'):
         import tkinter as tk
+        from formas import disco
         from material_ui import Frame, fundo, texto, TEXT, MUTED
         class Controle(Frame):
             """Paleta clicável: a cor é escolhida vendo a cor. As setas do teclado percorrem a paleta."""
@@ -162,9 +163,9 @@ class CampoCor:
                 for n,cor in enumerate(self.nomes):
                     cx=(n%self.colunas+.5)*self.PASSO;cy=(n//self.colunas+.5)*self.PASSO
                     if cor==atual:
-                        p.create_oval(cx-15,cy-15,cx+15,cy+15,outline=TEXT if foco else MUTED,width=2)
+                        disco(p,cx,cy,16,outline=TEXT if foco else MUTED,width=2)
                     r=10 if cor==atual else 13 if n==self.sobre else 12
-                    p.create_oval(cx-r,cy-r,cx+r,cy+r,fill=viva(cor),outline='')
+                    disco(p,cx,cy,r,viva(cor))
                 self.rotulo.configure(text=self.nomes[self.sobre] if self.sobre is not None else atual)
             def ao_mudar(self,acao):
                 """acao(cor viva) agora e a cada troca."""

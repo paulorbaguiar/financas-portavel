@@ -1,10 +1,9 @@
-"""A cor e o ícone da compra na faixa, nas parcelinhas e no histórico; janela estreita e atalhos."""
+"""A cor e o ícone da compra nas parcelinhas e no histórico; janela estreita e atalhos."""
 import unittest
 from datetime import date
 from types import SimpleNamespace
 from acentos import CORES, tinta, viva
 from app import Aplicativo, quando, tk
-from identidade_ui import Faixa
 from material_ui import BG
 from modelo import Banco
 from movimento import esperar_movimento
@@ -44,7 +43,7 @@ class IdentidadeTests(unittest.TestCase):
         self.assertFalse(self.erros)
 
     def card(self):
-        return next(w for w in self.app.page.winfo_children() if getattr(w, 'faixa', None))
+        return next(w for w in self.app.page.winfo_children() if getattr(w, 'valor_final', None))
 
     def test_toda_cor_aparece_no_fundo_e_aceita_texto(self):
         for nome in CORES:
@@ -52,37 +51,12 @@ class IdentidadeTests(unittest.TestCase):
             self.assertGreaterEqual(contraste(viva(nome), BG), 2.2, nome)
             self.assertGreaterEqual(contraste(viva(nome), tinta(viva(nome))), 4.5, nome)
 
-    def test_faixa_soma_o_valor_do_card_e_apaga_as_pagas(self):
-        self.assertEqual([i['nome'] for i in self.card().faixa.itens], ['Notebook', 'Tênis'])
+    def test_card_mostra_o_que_falta(self):
         self.assertEqual(self.card().valor_final, 'R$ 350,00')
         p = self.banco.parcelas(self.maior)[0]
         self.banco.pagar(p['id'], self.mes.strftime('%d/%m/%Y'), '300')
         self.app.inicio(); self.root.update()
         self.assertEqual(self.card().valor_final, 'R$ 50,00')
-        abertas = sum(i['valor'] for i in self.card().faixa.itens if not i['paga'])
-        self.assertEqual(abertas, 5000)
-
-    def test_apontar_e_clicar_na_faixa(self):
-        esperar_movimento(self.root)
-        card = self.card()
-        x1, x2, y, _ = card.faixa.areas[0]
-        card.faixa.apontar(card.faixa.em((x1+x2)/2, y+5))
-        self.assertIn('Notebook', card.legenda)
-        card.faixa.apontar(None)
-        self.assertNotIn('Notebook', card.legenda)
-        card.faixa.clicar(SimpleNamespace(x=(x1+x2)/2, y=y+5))
-        self.assertEqual(self.app.chave_tela, ('parcela', self.banco.parcelas(self.maior)[0]['id']))
-
-    def test_larguras_preenchem_a_faixa_com_valores_extremos(self):
-        canvas = tk.Canvas(self.root)
-        for valores in ([1], [99999999999, 1, 1], [5]*9, [10**9]+[1]*40):
-            faixa = Faixa(canvas, [dict(nome=str(n), valor=v, cor='#ffffff', detalhe='', abrir=None)
-                                   for n, v in enumerate(valores)], lambda item: None)
-            larguras = faixa.larguras(400)
-            self.assertLessEqual(len(larguras), Faixa.MAXIMO)
-            self.assertAlmostEqual(sum(larguras) + 3*(len(larguras)-1), 400)
-            self.assertGreaterEqual(min(larguras), 11.99)
-            self.assertEqual(sum(i['valor'] for i in faixa.itens), sum(valores))
 
     def test_historico_bate_com_o_panorama_e_troca_de_mes(self):
         self.banco.pagar(self.banco.parcelas(self.menor)[0]['id'], self.mes.strftime('%d/%m/%Y'), '45')
