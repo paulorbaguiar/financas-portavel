@@ -110,7 +110,7 @@ class IdentidadeTests(unittest.TestCase):
     def test_prazo_em_palavras(self):
         hoje = date(2026, 12, 22)
         for dia, texto in (('2026-12-22', 'Hoje'), ('2026-12-23', 'Amanhã'), ('2026-12-27', 'Em 5 dias'),
-                           ('2026-12-21', 'Atrasada há 1 dia'), ('2026-12-12', 'Atrasada há 10 dias'), ('2027-02-01', '')):
+                           ('2026-12-21', 'Vencida há 1 dia'), ('2026-12-12', 'Vencida há 10 dias'), ('2027-02-01', '')):
             self.assertEqual(quando(dia, hoje), texto)
 
     def test_atalhos_trocam_de_secao_e_esc_volta(self):

@@ -80,14 +80,16 @@ class RefinamentoTests(unittest.TestCase):
         titulo.destroy()
         self.assertNotIn(job,self.root.tk.call('after','info'))
 
-    def test_pagar_proxima_confirma_e_preserva_demais_parcelas(self):
+    def test_pagar_proxima_abre_formulario_e_preserva_demais_parcelas(self):
         i=self.b.salvar(self.base)
-        with patch('app.messagebox.askyesno',return_value=False):
-            self.app.pagar_proxima(i)
+        self.app.home()
+        self.app.pagar_proxima(i)
+        self.app.popup.cancelar()
         self.assertFalse(any(p['data_pagamento'] for p in self.b.parcelas(i)))
-        with patch('app.messagebox.askyesno',return_value=True):
+        for _ in range(2):
             self.app.pagar_proxima(i)
-            self.app.pagar_proxima(i)
+            self.app.pagar()
+            self.assertEqual(self.app.chave_tela,'home')
         parcelas=self.b.parcelas(i)
         self.assertTrue(parcelas[0]['data_pagamento'])
         self.assertTrue(parcelas[1]['data_pagamento'])

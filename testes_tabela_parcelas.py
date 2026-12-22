@@ -42,7 +42,7 @@ class TabelaParcelasTests(unittest.TestCase):
         self.assertLessEqual(botao.winfo_rooty()+botao.winfo_height(),grade.corpo.winfo_rooty()+grade.corpo.winfo_height())
         self.root.geometry('1200x860')
         self.root.update()
-        self.assertAlmostEqual(grade.corpo.coords(grade.janelas[-1])[0],grade.centros[4])
+        self.assertAlmostEqual(grade.corpo.coords(grade.janelas[-1])[0],grade.centros[5])
         self.assertEqual(grade.corpo.find_all(),itens)
         self.assertEqual(tuple(grade.corpo._tclCommands),comandos)
 

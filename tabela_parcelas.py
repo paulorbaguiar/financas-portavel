@@ -34,7 +34,7 @@ class AcaoParcela(IconButton):
 
 class TabelaParcelas(Frame):
     ALTURA_LINHA = 54
-    TITULOS = ('Parcela', 'Vencimento', 'Valor', 'Situação', 'Ação', 'Pagamento')
+    TITULOS = ('Parcela', 'Vencimento', 'Valor', 'Situação', 'Pagamento', 'Ação')
 
     def __init__(self, parent, parcelas, cancelada, abrir, pagar=None):
         super().__init__(parent)
@@ -44,6 +44,8 @@ class TabelaParcelas(Frame):
         self.colunas = []
         self.linhas = []
         self.largura = 0
+        self.inicial = 0 if len(self.parcelas) <= 6 else next(
+            (n for n, p in enumerate(self.parcelas) if not p['data_pagamento']), 0)
         self.total = max(1, len(self.parcelas)) * self.ALTURA_LINHA + 24
         visual = dict(bg=fundo(self), highlightthickness=0, bd=0)
         self.cabecalho = tk.Canvas(self, height=50, **visual)
@@ -71,7 +73,7 @@ class TabelaParcelas(Frame):
             estado = 'Cancelada' if cancelada and not paga else situacao(p)
             if not paga and not cancelada and pagar:
                 botao = Button(self.corpo, 'Pagar', lambda pid=p['id']: pagar(pid),
-                               width=86, icon='check', primary=True)
+                               width=86, icon='check', contornado=True)
             else:
                 dica = f'Parcela {p["numero"]} · {estado}'
                 if paga:
@@ -144,11 +146,15 @@ class TabelaParcelas(Frame):
         self.centros = [(i + .5) * passo for i in range(len(self.TITULOS))]
         for x, titulo in zip(self.centros, self.colunas):
             self.cabecalho.coords(titulo, x, 25)
-        colunas_texto = (*self.centros[:4], self.centros[5])
+        colunas_texto = self.centros[:5]
         for i, (divisor, textos) in enumerate(self.linhas):
             y = 12 + (i + .5) * self.ALTURA_LINHA
             base = y + self.ALTURA_LINHA/2
             self.corpo.coords(divisor, 0, base, largura, base)
             for coluna, texto in zip(colunas_texto, textos):
                 self.corpo.coords(texto, coluna, y)
-            self.corpo.coords(self.janelas[i], self.centros[4], y)
+            self.corpo.coords(self.janelas[i], self.centros[5], y)
+        if self.inicial:
+            # Compra longa abre na primeira parcela em aberto, com a anterior à vista.
+            self.corpo.yview_moveto(max(0, 12 + (self.inicial-1)*self.ALTURA_LINHA)/self.total)
+            self.inicial = 0

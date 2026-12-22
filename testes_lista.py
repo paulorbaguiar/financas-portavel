@@ -35,7 +35,7 @@ class CartasTests(unittest.TestCase):
         self.assertIn('R$ 66,66',linha.grid_slaves(row=0,column=5)[0].cget('text'))
         self.assertEqual('R$ 33,33',linha.grid_slaves(row=0,column=3)[0].cget('text'))
         self.assertEqual('R$ 100,00',linha.grid_slaves(row=0,column=4)[0].cget('text'))
-        self.assertEqual('10/03/2026',linha.grid_slaves(row=0,column=1)[0].cget('text'))
+        self.assertEqual('10 mar',linha.grid_slaves(row=0,column=1)[0].cget('text'))
 
     def test_cor_editada_so_grava_ao_salvar_e_aparece_no_card(self):
         antes=list(self.banco.conexao.iterdump())

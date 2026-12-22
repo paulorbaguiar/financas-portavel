@@ -34,7 +34,7 @@ def tons(nome):
 
 @lru_cache(maxsize=None)
 def viva(nome):
-    """A cor da compra para superfícies pequenas sobre o fundo escuro: mesmo matiz, sempre visível.
+    """A cor da compra em todo lugar, da bolha à página inteira: mesmo matiz, sempre visível no fundo escuro.
 
     Os pastéis ganham corpo e os tons escuros clareiam até se destacarem do fundo."""
     base = CORES.get(nome, CORES['Branco'])
@@ -48,9 +48,15 @@ def viva(nome):
     return '#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h,l,s))
 
 
-def cor_de_card(nome):
-    """A cor cheia do card de resumo: os tons escuros como foram escolhidos, os claros com corpo."""
-    return CORES.get(nome, CORES['Branco']) if nome in EDITORIAIS else viva(nome)
+def sugerir(usadas):
+    """Cor para um cadastro novo: a menos usada e, entre as empatadas, a mais distante das que já existem."""
+    usadas = list(usadas)
+    vistas = {'Branco', 'Grafite', *usadas} & set(CORES)
+    rgb = {nome: [int(viva(nome)[i:i+2],16) for i in (1,3,5)] for nome in CORES}
+    def distancia(nome):
+        return min(sum((a-b)**2 for a,b in zip(rgb[nome],rgb[u])) for u in vistas)
+    candidatas = [nome for nome in CORES if nome != 'Branco']
+    return min(candidatas, key=lambda nome: (usadas.count(nome), -distancia(nome)))
 
 
 def luminancia(cor):

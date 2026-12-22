@@ -1,6 +1,6 @@
 """Assinaturas em lista, com consulta separada da edição."""
 from material_ui import Frame
-from acentos import CampoCor, cor_de_card, viva
+from acentos import CampoCor, viva
 from identidade_ui import inicial
 from editorial_ui import Abre, Lista, destaque, detalhes_em_lista
 from datetime import date
@@ -69,7 +69,9 @@ class TelaAssinaturas:
                 return dict(resumo=f'{n} assinatura'+('s' if n!=1 else ''),valor=moeda(sum(i['mensal'] for i in lista)),valor_rotulo='por mês')
             a.carrossel(area,'assinaturas',a.grupos_por_cartao(itens,resumir),self.recarregar,'Nenhuma assinatura neste cartão')
             return
-        for r in registros:
+        # A próxima cobrança primeiro; canceladas, sem data, no fim.
+        ordem={r['id']:next(iter(proximas(r,quantidade=1)),date.max) for r in registros}
+        for r in sorted(registros,key=lambda r:ordem[r['id']]):
             datas=proximas(r,quantidade=1)
             dia=datas[0].strftime('%d/%m/%Y') if datas else '—'
             sub=r['tipo'] if r['ativa'] else 'Cancelada'
@@ -91,7 +93,7 @@ class TelaAssinaturas:
         a=self.app
         self.identificador=identificador
         r=self.banco.obter(identificador)
-        if a.limpar_tela(('assinatura',identificador),cor_de_card(r['accent'])): return
+        if a.limpar_tela(('assinatura',identificador),viva(r['accent'])): return
         a.cabecalho('','',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
         Abre(a.page,r['nome'],'Valor por cobrança',moeda(r['valor']),('' if r['ativa'] else 'Cancelada · ')+f'Dia {r["dia"]}',
             letra=inicial(r['nome']),imagem=r['imagem'])
@@ -124,7 +126,7 @@ class TelaAssinaturas:
                 self.rascunho['tipo']=self.tipo.get()
         body=a.criar_popup('Editar assinatura' if r else 'Nova assinatura',guardar)
         for botao in a.popup.footer.winfo_children(): botao.destroy()
-        valores=dict(nome=r['nome'],valor=valor_editavel(r['valor']),dia=str(r['dia']),inicio=date.fromisoformat(r['inicio']).strftime('%m/%Y'),descricao=r['descricao'],prioridade=r['prioridade'],imagem=r['imagem'],tipo=r['tipo'],accent=r['accent'],cartao=r['cartao_id']) if r else self.rascunho or dict(nome='',valor='',dia='',inicio=date.today().strftime('%m/%Y'),descricao='',prioridade='',imagem=None,tipo='Mensal',accent='Branco',cartao='')
+        valores=dict(nome=r['nome'],valor=valor_editavel(r['valor']),dia=str(r['dia']),inicio=date.fromisoformat(r['inicio']).strftime('%m/%Y'),descricao=r['descricao'],prioridade=r['prioridade'],imagem=r['imagem'],tipo=r['tipo'],accent=r['accent'],cartao=r['cartao_id']) if r else self.rascunho or dict(nome='',valor='',dia='',inicio=date.today().strftime('%m/%Y'),descricao='',prioridade='',imagem=None,tipo='Mensal',accent='',cartao='')
         form=Frame(body);form.pack(fill='x')
         form.columnconfigure(0,minsize=210)
         form.columnconfigure(1,weight=1)
@@ -153,7 +155,7 @@ class TelaAssinaturas:
             texto(body,'Prioridade anterior: '+valores['prioridade']+'. Selecione Alta, Média ou Baixa.',muted=True,wraplength=680,justify='center').pack(anchor='center')
         a.ajuda_formulario('O valor corresponde a uma cobrança do período escolhido. A prioridade é opcional.\nImagens: PNG, JPG, WebP, ICO, BMP ou GIF, até 20 MB.\nMeses sem o dia escolhido usam o último dia do mês.')
         texto(form,'Cor',size=12,bold=True).grid(row=8,column=0,sticky='w',pady=6)
-        self.campos['accent']=CampoCor(form,valores.get('accent','Branco'))
+        self.campos['accent']=CampoCor(form,valores.get('accent') or a.cor_nova())
         self.campos['accent'].grid(row=8,column=1,sticky='ew',pady=6)
         texto(form,'Ícone (opcional)',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=6)
         self.campos['imagem']=CampoImagem(form,valores['imagem'],titulo='',icone=True,compacto=True)
