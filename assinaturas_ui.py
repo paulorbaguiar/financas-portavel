@@ -33,10 +33,7 @@ class TelaAssinaturas:
         # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.
         equivalente=(anual+6)//12
         ativos=sum(r['ativa'] for r in registros)
-        destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano',
-            composicao=[dict(nome=r['nome'],valor=self.por_mes(r),cor=viva(r['accent']),letra=inicial(r['nome']),
-                detalhe=moeda(self.por_mes(r))+' por mês  ·  '+r['tipo'],abrir=lambda i=r['id']:self.detalhes(i))
-                for r in registros if r['ativa']])
+        destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano')
         area=Frame(a.page);area.pack(fill='x')
         self.conteudo(area)
 

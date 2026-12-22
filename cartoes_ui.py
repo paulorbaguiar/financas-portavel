@@ -14,9 +14,10 @@ from PIL import ImageTk
 from acentos import tinta
 from cartoes import CORES_CARTAO
 from editorial_ui import misturar
+from formas import disco, forma
 from icones_compras import foto
 from icones_ui import desenhar
-from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo, contorno
+from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo
 
 SEM_CARTAO = '#5b5852'
 SOMBRA = '#161615'
@@ -34,13 +35,6 @@ def elastico(t, folga=1.70158):
     """Passa um pouco do destino e volta: o leve bounce do carrossel."""
     t -= 1
     return 1 + (folga + 1) * t ** 3 + folga * t ** 2
-
-
-def retangulo(canvas, x1, y1, x2, y2, raio, **opcoes):
-    raio = max(1, min(raio, (x2 - x1) / 2, (y2 - y1) / 2))
-    pontos = (x1+raio, y1, x2-raio, y1, x2, y1, x2, y1+raio, x2, y2-raio, x2, y2,
-              x2-raio, y2, x1+raio, y2, x1, y2, x1, y2-raio, x1, y1+raio, x1, y1)
-    return canvas.create_polygon(pontos, smooth=True, splinesteps=10, **opcoes)
 
 
 def cor_do_grupo(grupo):
@@ -80,7 +74,7 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
     px = lambda tamanho: -max(6, round(tamanho * k))
     if grupo['tipo'] == 'novo':
         borda = misturar(MUTED, SURFACE, .35 - .35*destaque)
-        retangulo(canvas, x1, y1, x2, y2, raio, fill=tom(SURFACE), outline=tom(borda), width=max(1, 1.6*k))
+        forma(canvas, x1, y1, x2, y2, raio, fill=tom(SURFACE), outline=tom(borda), width=max(1, 1.6*k))
         s, espessura, meio = 15*k, max(1.5, 2.6*k), cy - altura*.09
         canvas.create_line(cx-s, meio, cx+s, meio, fill=tom(TEXT), width=espessura, capstyle='round')
         canvas.create_line(cx, meio-s, cx, meio+s, fill=tom(TEXT), width=espessura, capstyle='round')
@@ -88,7 +82,7 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
         return
     base = cor_do_grupo(grupo)
     tinta_cartao = tinta(base)
-    retangulo(canvas, x1, y1, x2, y2, raio, fill=tom(base), outline='')
+    forma(canvas, x1, y1, x2, y2, raio, fill=tom(base), outline='')
     claro = misturar(base, '#ffffff', .20)
     escuro = misturar(base, tinta_cartao, .07)
     canvas.create_polygon(x2 - largura*.50, y1, x2 - raio, y1, x2, y1 + raio, x2, y1 + altura*.66,
@@ -99,7 +93,7 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
     chip = misturar(base, '#fff1cf', .55)
     cx1, cy1 = x1 + largura*.085, y1 + altura*.37
     cx2, cy2 = cx1 + largura*.135, cy1 + altura*.165
-    retangulo(canvas, cx1, cy1, cx2, cy2, 5*k, fill=tom(chip), outline='')
+    forma(canvas, cx1, cy1, cx2, cy2, 5*k, fill=tom(chip), outline='')
     linha_chip = tom(misturar(chip, tinta_cartao, .22))
     canvas.create_line(cx1, (cy1+cy2)/2, cx2, (cy1+cy2)/2, fill=linha_chip, width=max(1, k))
     canvas.create_line((cx1+cx2)/2, cy1, (cx1+cx2)/2, cy2, fill=linha_chip, width=max(1, k))
@@ -456,7 +450,7 @@ class Carrossel(tk.Canvas):
             x = x if direcao < 0 else largura - x
             acesa = self.realce.get(('seta', direcao), 0.0)
             fundo_seta = misturar(misturar(SURFACE, EDGE, acesa), BG, 1 - aparecer)
-            self.create_oval(x - 19, centro_y - 19, x + 19, centro_y + 19, fill=fundo_seta, outline='')
+            disco(self, x, centro_y, 19, fundo_seta)
             tinta_seta = misturar(TEXT, BG, 1 - aparecer)
             self.create_line(x + 4*direcao*-1, centro_y - 7, x + 4*direcao, centro_y, x + 4*direcao*-1, centro_y + 7,
                              fill=tinta_seta, width=2, capstyle='round', joinstyle='round')
@@ -478,13 +472,7 @@ class Carrossel(tk.Canvas):
         return movendo
 
     def pilula(self, x1, y1, x2, y2, cor):
-        r = (y2 - y1) / 2
-        if x2 - x1 <= 2 * r + .5:
-            self.create_oval(x1, y1, x2, y2, fill=cor, outline='')
-            return
-        self.create_oval(x1, y1, x1 + 2*r, y2, fill=cor, outline='')
-        self.create_oval(x2 - 2*r, y1, x2, y2, fill=cor, outline='')
-        self.create_rectangle(x1 + r, y1, x2 - r, y2, fill=cor, outline='')
+        forma(self, x1, y1, x2, y2, (y2 - y1) / 2, cor)
 
     def bolhas(self, cx, base, largura, cor, t):
         for deslocamento, raio, fase in ((-.3, 7, 0), (.06, 4.5, .12), (.3, 9, .05), (-.08, 5.5, .22)):
@@ -505,9 +493,9 @@ class Carrossel(tk.Canvas):
             return
         acesa = self.realce.get(('linha', id(linha)), 0.0)
         fundo_linha = misturar(cor, BG, .86 - .08 * acesa)
-        retangulo(self, x1, y, x2, y + self.LINHA, 16, fill=tom(fundo_linha), outline='')
+        forma(self, x1, y, x2, y + self.LINHA, 16, fill=tom(fundo_linha), outline='')
         meio = y + self.LINHA/2
-        self.create_oval(x1 + 14, meio - 17, x1 + 48, meio + 17, fill=tom(cor), outline='')
+        disco(self, x1 + 31, meio, 17, tom(cor))
         if apagar < .3:
             if item.get('letra'):
                 self.create_text(x1 + 31, meio, text=item['letra'], fill=tinta(cor), font=(fonte.SERIFA, -18))
@@ -673,11 +661,11 @@ class AlternadorModo(tk.Canvas):
     def desenhar(self):
         self.delete('all')
         w, h = int(self['width']), int(self['height'])
-        self.create_polygon(contorno(2, 4, w - 2, h - 4, (h - 8)/2), fill=misturar(SURFACE, BG, .2),
-                  outline=TEXT if self.focado else EDGE, width=2 if self.focado else 1)
+        forma(self, 2, 4, w - 2, h - 4, (h - 8)/2, fill=misturar(SURFACE, BG, .2),
+              outline=TEXT if self.focado else EDGE, width=2 if self.focado else 1)
         segmento = (w - 12) / 2
         x = 6 + self.pos * segmento
-        self.create_polygon(contorno(x, 8, x + segmento, h - 8, (h - 16)/2), fill=TEXT, outline='')
+        forma(self, x, 8, x + segmento, h - 8, (h - 16)/2, TEXT)
         for i, (_, rotulo, icone) in enumerate(self.OPCOES):
             proximidade = max(0, 1 - abs(i - self.pos))
             cor = misturar(TEXT, BG, proximidade)
@@ -737,8 +725,8 @@ class CampoCartao(Frame):
 
     def pintar(self, cor):
         self.amostra.delete('all')
-        retangulo(self.amostra, 4, 7, 62, 35, 6, fill=cor, outline='')
-        retangulo(self.amostra, 11, 15, 21, 23, 2, fill=misturar(cor, '#fff1cf', .55), outline='')
+        forma(self.amostra, 4, 7, 62, 35, 6, fill=cor, outline='')
+        forma(self.amostra, 11, 15, 21, 23, 2, fill=misturar(cor, '#fff1cf', .55), outline='')
 
     def mudou(self):
         origem, destino = self.cor_exibida, self.opcoes[max(0, self.combo.current())][2]
@@ -870,9 +858,9 @@ class Amostra(tk.Canvas):
             self.delete('all')
             if self.anel > .01:
                 r = 15 + 6 * self.anel
-                self.create_oval(22 - r, 22 - r, 22 + r, 22 + r, outline=misturar(BG, TEXT, self.anel), width=2)
+                disco(self, 22, 22, r + 1, outline=misturar(BG, TEXT, self.anel), width=2)
             r = 14 - 2 * self.anel
-            self.create_oval(22 - r, 22 - r, 22 + r, 22 + r, fill=self.cor, outline='')
+            disco(self, 22, 22, r, self.cor)
         self.movimento.iniciar(quadro, .2)
 
 

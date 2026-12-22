@@ -695,18 +695,15 @@ class Aplicativo:
             Button(acoes,'Nova assinatura',self.nova_assinatura).pack(side='left',padx=6)
 
     def destaque_do_mes(self,periodo,falta,atrasado=0,assinaturas=0):
-        """Quanto falta pagar no mês, de que compras esse valor é feito e o que ele não soma."""
+        """Quanto falta pagar no mês, e o que ele não soma."""
         parcelas=mes_por_compra(self.banco,periodo)
         pagas=sum(bool(p['data_pagamento']) for p in parcelas)
         nome=MESES[periodo.month-1].lower()
-        itens=[dict(nome=p['descricao'],valor=p['valor'],cor=viva(p['accent']),icone=p['icone'],paga=bool(p['data_pagamento']),
-            detalhe=f'{moeda(p["valor"])}  ·  parcela {p["numero"]} de {p["quantidade"]}'+(', paga' if p['data_pagamento'] else ''),
-            abrir=lambda i=p['id']:self.abrir_da_agenda('parcela',i)) for p in parcelas]
         contexto=(f'{pagas} de {len(parcelas)} parcelas do mês pagas' if len(parcelas)!=1 else
             'A única parcela do mês está '+('paga' if pagas else 'em aberto')) if parcelas else 'Nenhuma parcela vence neste mês'
         notas=[(f'+ {moeda(atrasado)} vencidos antes',True)] if atrasado else []
         if assinaturas: notas.append((f'+ {moeda(assinaturas)} em assinaturas',False))
-        destaque(self.page,f'Falta pagar em {nome}',moeda(falta),contexto,composicao=itens,notas=notas)
+        destaque(self.page,f'Falta pagar em {nome}',moeda(falta),contexto,notas=notas)
 
     def historico_mensal(self,periodo,historico):
         topo=Frame(self.page);topo.pack(fill='x',pady=(18,4))
@@ -812,12 +809,8 @@ class Aplicativo:
             extra=('Ocultar compras quitadas' if self.mostrar_quitadas else 'Mostrar compras quitadas',
                 self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'),
             modo=('compras',lambda:self.conteudo_compras(area,r),self.recarregar_home))
-        registros={c['id']:c for c in self.banco.listar()}
-        itens=[dict(nome=c['descricao'],valor=c['saldo'],cor=viva(registros[c['id']]['accent']),icone=registros[c['id']]['icone'],
-            detalhe=f'{moeda(c["saldo"])} em aberto  ·  {c["quitadas"]} de {c["quantidade"]} pagas',
-            abrir=lambda i=c['id']:self.compra(i)) for c in r['compras'] if c['saldo']]
         destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),
-            f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos',composicao=itens,
+            f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos',
             notas=[(moeda(r['valor_vencido'])+' vencidos',True)] if r['valor_vencido'] else [])
         area=Frame(self.page);area.pack(fill='x')
         self.conteudo_compras(area,r)

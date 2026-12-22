@@ -7,14 +7,9 @@ from material_ui import (
     Frame, Button, IconButton, Scrollbar, RolagemCanvas, BG,
     fundo, tintas, vincular_rolagem,
 )
+from formas import forma
 from modelo import moeda, situacao
 from movimento import palco, tween, misturar, ENTRADA
-
-
-def cantos(x1, y1, x2, y2, raio):
-    r = max(0, min(raio, (x2-x1)/2, (y2-y1)/2))
-    return (x1+r,y1, x2-r,y1, x2,y1, x2,y1+r, x2,y2-r, x2,y2,
-            x2-r,y2, x1+r,y2, x1,y2, x1,y2-r, x1,y1+r, x1,y1)
 
 
 class AcaoParcela(IconButton):
@@ -27,8 +22,7 @@ class AcaoParcela(IconButton):
         self.draw_state = estado
         self.delete('all')
         if self.hover or foco or self.pressed:
-            self.create_polygon(cantos(4, 4, w-4, h-4, 12), smooth=True, splinesteps=24,
-                                fill=self.tintas.realce, outline=self.tintas.suave if foco else self.tintas.realce)
+            forma(self, 4, 4, w-4, h-4, 12, self.tintas.realce, self.tintas.suave if foco else '')
         self.create_image(w/2, h/2, image=self.icon_image)
 
 

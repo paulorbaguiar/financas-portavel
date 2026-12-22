@@ -2,8 +2,9 @@
 import fonte
 import tkinter as tk
 import tkinter.font as tkfont
+from formas import forma
 from identidade_ui import cortar
-from material_ui import Button, contorno, tintas
+from material_ui import Button, tintas
 from movimento import ENTRADA, LONGO, MEDIO, SAIDA, tween
 
 
@@ -40,8 +41,7 @@ class AvisoRapido(tk.Canvas):
         largura = min(event.width - 40, self.medida.measure(self.mensagem) + 52 + reserva)
         x, meio = (event.width - largura) / 2, self.MARGEM + self.ALTURA/2
         self.create_line(0, 0, event.width, 0, fill=self.tom.borda)
-        self.create_polygon(contorno(x, self.MARGEM, x + largura, self.MARGEM + self.ALTURA, self.ALTURA/2),
-                            fill=self.tom.forte, outline='')
+        forma(self, x, self.MARGEM, x + largura, self.MARGEM + self.ALTURA, self.ALTURA/2, self.tom.forte)
         self.create_text(x + 26, meio, anchor='w', font=self.medida, fill=self.tom.sobre_forte,
                          text=cortar(self.mensagem, self.medida, largura - 50 - reserva))
         if self.botao:

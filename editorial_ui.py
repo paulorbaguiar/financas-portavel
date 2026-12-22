@@ -1,17 +1,17 @@
 """Resumo editorial e linhas de consulta compartilhados entre as três seções."""
 import fonte
-import math
 import time
 from datetime import date
 import tkinter as tk
 import tkinter.font as tkfont
 from io import BytesIO
-from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageTk
+from PIL import Image, ImageDraw, ImageOps, ImageTk
 from acentos import tinta, viva
+from formas import cantos, disco
 from icones_compras import foto_grande, validar_icone
 from modelo import quando
-from identidade_ui import ALERTA, Bolha, Faixa, Parcelinhas, cortar, desenhar_parcelinhas
-from material_ui import BG, TEXT, MUTED, EDGE, INSET, contorno, Frame, Button, IconButton, Animacao, texto, fundo, tintas
+from identidade_ui import ALERTA, Bolha, Parcelinhas, cortar, desenhar_parcelinhas
+from material_ui import BG, TEXT, MUTED, EDGE, INSET, Frame, Button, IconButton, Animacao, texto, fundo, tintas
 from movimento import Mola, na_janela, palco, reduzido, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
 ROW_HOVER = '#2d2c29'
@@ -46,7 +46,7 @@ class Selo(tk.Canvas):
         largura, altura = medida.measure(texto) + 13, medida.metrics('linespace') + 2
         super().__init__(parent, width=largura, height=altura, bg=bg, bd=0, highlightthickness=0)
         self.texto = texto
-        self.create_oval(1, altura/2 - 3, 7, altura/2 + 3, fill=tom.texto, outline='')
+        disco(self, 4, altura/2, 3, tom.texto)
         self.create_text(12, altura/2, text=texto, anchor='w', fill=tom.texto, font=medida)
         self.fonte = medida
 
@@ -182,11 +182,10 @@ def cartao_de_linha(linha, cor, raio=18, arte=None):
         w, h = tela.winfo_width(), tela.winfo_height()
         tela.delete('all')
         if w > 2 and h > 2:
-            tela.create_polygon(contorno(0, 0, w, h, raio),
-                                fill=linha.cor_fundo, outline='', tags='cartao')
+            tela.create_rectangle(0, 0, w, h, fill=linha.cor_fundo, outline='', width=0, tags='cartao')
             if arte:
                 arte(tela, w, h)
-                cantos(tela, w, h, fora, raio)
+            cantos(tela, 0, 0, w, h, raio, fora)
     tela.bind('<Configure>', desenhar)
 
     def pintar(nova):
@@ -201,7 +200,7 @@ def cartao_de_linha(linha, cor, raio=18, arte=None):
                 if getattr(widget, 'acompanha_carta', False) and hasattr(widget, 'surface_item') and not widget.hover:
                     # O botão de abrir é transparente: acompanha a carta.
                     widget.custom_fill = widget.cor_atual = nova
-                    widget.itemconfigure(widget.surface_item, fill=nova, outline=nova)
+                    widget.pintar_superficie()
             else:
                 try:
                     widget.configure(bg=nova)
@@ -251,15 +250,6 @@ def riscar(divisor, atraso):
     tween(divisor, 0.5, quadro, PADRAO, atraso=atraso, imediato=False)
 
 
-def cantos(box, w, h, cor_fora=BG, r=22):
-    """Tampa o que a decoração vaza pelos cantos arredondados do cartão: a sobra entre
-    cada vértice e o arco do contorno. Meio ponto menor, para não roer a borda."""
-    arcos = contorno(0, 0, w, h, r - .5)
-    parte = len(arcos) // 4
-    for n, (vx, vy) in enumerate(((w, 0), (w, h), (0, h), (0, 0))):
-        box.create_polygon(vx, vy, *arcos[n*parte:(n+1)*parte], fill=cor_fora, outline='')
-
-
 def ondas_do_canto(box, w, h, cor, mistura, e):
     """Decoração padrão: arcos que se abrem um a um, como ondas saindo do canto."""
     raios = list(range(45, min(w//3, 330), 14))
@@ -271,16 +261,6 @@ def ondas_do_canto(box, w, h, cor, mistura, e):
         cor_arco = misturar(cor, mistura, min(1.0, local * 1.4))
         box.create_arc(w-raio*1.3, h-raio*.69, w+raio*1.3, h+raio*.69, start=91 + 88 - extensao,
                        extent=extensao, style='arc', outline=cor_arco)
-
-
-def bitmap_sombra(largura, altura, cor):
-    """Sombra no chão, elíptica e difusa."""
-    folga = altura
-    alpha = Image.new('L', (largura + 2*folga, altura + 2*folga))
-    ImageDraw.Draw(alpha).ellipse((folga, folga, folga + largura, folga + altura), fill=70)
-    imagem = Image.new('RGBA', alpha.size, cor)
-    imagem.putalpha(alpha.filter(ImageFilter.GaussianBlur(altura * .45)))
-    return imagem
 
 
 def bitmap_logo(dados, lado):
@@ -299,9 +279,7 @@ def bitmap_logo(dados, lado):
 
 class Abre(tk.Canvas):
     """Abertura da tela de uma compra, parcela ou assinatura, direto na cor da página:
-    o ícone grande flutua ao lado do nome e do valor."""
-    BALANCO = 7       # pontos que o ícone sobe e desce
-    CICLOS = 3        # voltas até ele repousar; passar o mouse recomeça
+    o ícone grande ao lado do nome e do valor."""
 
     def __init__(self, parent, nome, rotulo, valor, contexto='', icone='', letra='', imagem=None, parcelas=None):
         self.cor = str(fundo(parent))
@@ -315,13 +293,10 @@ class Abre(tk.Canvas):
             self.icone = 'package'
         self.valor_final = self.valor_exibido = valor
         self.entrada = 1.0 if reduzido(self) else 0.0
-        self.altura_arte = 0.0
-        self.flutuando = None
         self.barra = None  # Medida no primeiro desenho.
         self.pack(fill='x', pady=(0, 14))
         contar_valor(self, rotulo, valor)
         self.bind('<Configure>', self.desenhar)
-        self.bind('<Enter>', lambda e: self.flutuar(), add='+')
         palco(self).entrar(self, self.entrar)
 
     def desenhar(self, event=None):
@@ -342,19 +317,16 @@ class Abre(tk.Canvas):
         h = (248 if self.parcelas else 226) + extra
         if int(self.cget('height')) != h:
             self.configure(height=h)
-        cx, cy = lado/2 + 22, h/2 - 12
-        self.fotos = [ImageTk.PhotoImage(bitmap_sombra(round(lado*.62), 16, '#000000'), master=self)]
-        self.create_image(cx, cy + lado*.5 + 12, image=self.fotos[0], tags='sombra')
+        cx, cy = lado/2 + 22, h/2 - 6
         placa = bitmap_logo(self.dados, round(lado*.8)) if self.dados else None
         if placa:
-            self.fotos.append(ImageTk.PhotoImage(placa, master=self))
-            self.create_image(cx, cy, image=self.fotos[1], tags='icone')
+            self.placa = ImageTk.PhotoImage(placa, master=self)
+            self.create_image(cx, cy, image=self.placa, tags='icone')
         elif self.letra:
             self.create_text(cx, cy, text=self.letra, fill=self.tom.texto, angle=ARTE_GIRO % 360,
                              font=(fonte.SERIFA, -lado), tags='icone')
         else:
             self.create_image(cx, cy, image=foto_grande(self, self.icone, lado, self.tom.texto, giro=ARTE_GIRO), tags='icone')
-        self.altura_arte = 0.0
         self.create_text(x, 40 + extra/2, text=nome, width=livre, anchor='w', font=letra, tags=('texto', 'nome'))
         topo = 40 + extra
         self.create_text(x + 1, topo + 43, text=self.rotulo, anchor='w', font=(fonte.FAMILIA, 13), tags='suave')
@@ -376,31 +348,14 @@ class Abre(tk.Canvas):
             desenhar_parcelinhas(self, x, y, largura, 7, pagas * quartica(max(0.0, min(1.0, e * 1.4 - .2))), total,
                                  self.tom.texto, self.tom.borda)
 
-    def erguer(self, altura):
-        """Move o ícone; a sombra fica no chão."""
-        if self.find_withtag('icone'):
-            self.move('icone', 0, self.altura_arte - altura)
-            self.altura_arte = altura
-
     def entrar(self, atraso, ordem=0):
         def aplicar(t):
             self.entrada = t
             self.acender()
-            self.erguer(-34 * (1 - quartica(min(1.0, t * 1.5))))
         if atraso is None:
             aplicar(1.0)
             return
-        tween(self, 0.9, aplicar, lambda t: t, atraso=atraso, ao_fim=self.flutuar)
-
-    def flutuar(self):
-        if self.flutuando or self.entrada < 1 or reduzido(self):
-            return
-        def quadro(t):
-            # A amplitude nasce e morre em zero: sem tranco ao começar nem ao repousar.
-            self.erguer(self.BALANCO * math.sin(math.pi * t) ** .6 * math.sin(2 * math.pi * self.CICLOS * t))
-        def fim():
-            self.flutuando = None
-        self.flutuando = tween(self, 3.2 * self.CICLOS, quadro, lambda t: t, ao_fim=fim)
+        tween(self, 0.9, aplicar, lambda t: t, atraso=atraso)
 
 
 def proxima_parcela(parent, titulo, detalhe, valor, vencida, pagar, abrir):
@@ -431,26 +386,14 @@ def proxima_parcela(parent, titulo, detalhe, valor, vencida, pagar, abrir):
     return linha
 
 
-def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=(), notas=()):
+def destaque(parent, rotulo, valor, contexto='', cor='#373633', notas=()):
     """Cartão de resumo das telas que somam várias compras.
 
-    `composicao`: de que compras o valor é feito, numa faixa (ver identidade_ui.Faixa).
     `notas`: pares (texto, é alerta) à direita, com o que o valor principal não soma."""
     medida_nota = tkfont.Font(parent, family=fonte.FAMILIA, size=12)
     ink = TEXT if tinta(cor) == '#ffffff' else tinta(cor)
     altura = 100 if not contexto else 146
     box = tk.Canvas(parent, bg=BG, bd=0, highlightthickness=0)
-    box.legenda = contexto
-
-    def apontar(item):
-        box.legenda = f"{item['nome']}  ·  {item['detalhe']}" if item else contexto
-        box.itemconfigure('legenda', text=box.legenda)
-    faixa = Faixa(box, composicao, apontar) if composicao else None
-    if faixa and faixa.itens:
-        altura += Faixa.ALTURA + 8
-    else:
-        faixa = None
-    box.faixa = faixa
     box.configure(height=altura)
     box.pack(fill='x', pady=(2, 16))
     box.valor_final = valor
@@ -467,21 +410,19 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=(), n
         w, h = box.tamanho
         e = box.entrada
         box.delete('all')
-        box.create_polygon(contorno(0, 0, w, h, 22), fill=cor, outline='')
+        box.create_rectangle(0, 0, w, h, fill=cor, outline='', width=0)
         mistura = misturar(cor, ink, .09)
         ondas_do_canto(box, w, h, cor, mistura, e)
-        cantos(box, w, h)
+        cantos(box, 0, 0, w, h, 22, BG)
         texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
         box.create_text(24, 25, text=rotulo, fill=texto_cor, anchor='w', font=(fonte.FAMILIA, 13))
         escrever_valor(box, 22, 66, box.valor_exibido, 36, fill=texto_cor)
         if contexto:
-            box.create_text(24, 108, text=box.legenda, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
+            box.create_text(24, 108, text=contexto, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
                             anchor='w', font=(fonte.FAMILIA, 12), tags='legenda')
         for n, (nota, alerta) in enumerate(notas):
             box.create_text(w - 24, 25 + n * 24, text=nota, anchor='e', font=medida_nota, tags='nota',
                             fill=misturar(cor, ALERTA if alerta else MUTED, min(1.0, e * 2.2)))
-        if faixa:
-            faixa.desenhar(16, h - Faixa.ALTURA - 16, w - 32, cor, e)
     box.bind('<Configure>', desenhar)
 
     def entrar(atraso, ordem=0):
@@ -745,7 +686,7 @@ def realce_de_tabela(linha, fundos):
             if botao.custom_fill is not None and hasattr(botao, 'surface_item') and not botao.hover:
                 # O botão de abrir é transparente: acompanha a linha.
                 botao.custom_fill = botao.cor_atual = cor
-                botao.itemconfigure(botao.surface_item, fill=cor, outline=cor)
+                botao.pintar_superficie()
 
     def animar(ativo):
         if ativo == linha.realcada:

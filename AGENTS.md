@@ -18,8 +18,9 @@ Tudo fica na raiz, sem pacotes.
 - `*_ui.py`, `tabela_parcelas.py`, `ui_basica.py`, `avisos.py`, `efeitos.py`, `tema.py`: telas e componentes.
 - `material_ui.py`: tema ativo (creme, superfícies planas). `neumorfismo.py` só reexporta, por compatibilidade.
 - `editorial_ui.py`: resumo, abertura colorida dos detalhes (`Abre`) e linhas de consulta compartilhados; `Lista(..., cartas=True)` liga as linhas em cards.
-- `identidade_ui.py`: a cor e o ícone da compra em uso: `Bolha`, `Parcelinhas` (um traço por parcela), `Faixa` (composição do valor nos cards de resumo) e `Historico` (gráfico mês a mês).
+- `identidade_ui.py`: a cor e o ícone da compra em uso: `Bolha`, `Parcelinhas` (um traço por parcela) e `Historico` (gráfico mês a mês).
 - `avisos_rapidos.py`: `AvisoRapido`, a pílula no pé da janela com a ação de desfazer (`app.avisar`).
+- `formas.py`: cantos lisos. Use `forma`, `disco` e `cantos` em vez de `create_polygon`/`create_oval`: o Canvas do Tk arredonda os pontos para o pixel inteiro e a curva sai serrilhada em tela comum.
 - `movimento.py`: motor de animação. `abertura.py` + `logo.py`: abertura animada.
 - `fonte.py`, `icones_ui.py`, `icones_compras.py`, `acentos.py`: tipografia, ícones e cores das cartas.
 - `recursos/phosphor/`: ícones Phosphor (MIT) já renderizados em PNG.
