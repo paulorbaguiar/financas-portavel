@@ -48,8 +48,8 @@ class TabelaParcelas(Frame):
             (n for n, p in enumerate(self.parcelas) if not p['data_pagamento']), 0)
         self.total = max(1, len(self.parcelas)) * self.ALTURA_LINHA + 24
         visual = dict(bg=fundo(self), highlightthickness=0, bd=0)
-        self.cabecalho = tk.Canvas(self, height=50, **visual)
-        self.cabecalho.grid(row=0, column=0, sticky='ew', pady=(0,8))
+        self.cabecalho = tk.Canvas(self, height=34, **visual)
+        self.cabecalho.grid(row=0, column=0, sticky='ew')
         altura = min(6, max(1, len(self.parcelas))) * self.ALTURA_LINHA + 24
         self.corpo = tk.Canvas(self, height=altura, yscrollincrement=1, **visual)
         self.corpo.grid(row=1, column=0, sticky='ew')
@@ -73,7 +73,7 @@ class TabelaParcelas(Frame):
             estado = 'Cancelada' if cancelada and not paga else situacao(p)
             if not paga and not cancelada and pagar:
                 botao = Button(self.corpo, 'Pagar', lambda pid=p['id']: pagar(pid),
-                               width=86, icon='check', contornado=True)
+                               width=78, icon='check', contornado=True, so_texto=True)
             else:
                 dica = f'Parcela {p["numero"]} · {estado}'
                 if paga:
@@ -145,7 +145,7 @@ class TabelaParcelas(Frame):
         passo = largura / len(self.TITULOS)
         self.centros = [(i + .5) * passo for i in range(len(self.TITULOS))]
         for x, titulo in zip(self.centros, self.colunas):
-            self.cabecalho.coords(titulo, x, 25)
+            self.cabecalho.coords(titulo, x, 20)
         colunas_texto = self.centros[:5]
         for i, (divisor, textos) in enumerate(self.linhas):
             y = 12 + (i + .5) * self.ALTURA_LINHA

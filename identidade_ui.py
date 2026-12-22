@@ -263,7 +263,7 @@ class Historico(tk.Canvas):
         # Legenda à direita, só quando sobra lugar para ela ao lado da leitura.
         legenda = 150 if w - x - self.fonte.measure(numeros) > 170 else 0
         if legenda:
-            for lx, nome, cor in ((w - 150, 'pago', OUTRAS), (w - 84, 'a pagar', misturar(OUTRAS, BG, .78))):
+            for lx, nome, cor in ((w - 150, 'pago', OUTRAS), (w - 84, 'a pagar', misturar(OUTRAS, BG, .80))):
                 self.create_polygon(contorno(lx, 8, lx + 12, 20, 3), fill=cor, outline=OUTRAS)
                 self.create_text(lx + 18, 14, text=nome, anchor='w', fill=MUTED, font=self.fonte)
         self.create_text(x, 14, text=cortar(numeros, self.fonte, w - x - legenda), anchor='w', fill=MUTED,
@@ -287,12 +287,12 @@ class Historico(tk.Canvas):
             for i, (parte, valor, aberta) in enumerate(blocos):
                 alto = valor * escala * local
                 topo = y - alto
-                cor = misturar(parte['cor'], BG, .78) if aberta else parte['cor']
+                cor = misturar(parte['cor'], BG, .80) if aberta else parte['cor']
                 # Dois pixels de respiro entre blocos, sem sumir com os pequenos.
                 if alto >= 1:
                     self.create_polygon(contorno(cx - barra/2, topo, cx + barra/2, max(topo + 1, y - 2),
                                                  5 if i == len(blocos) - 1 else 2),
-                                        fill=cor, outline=misturar(parte['cor'], BG, .18) if aberta else '', tags='bloco')
+                                        fill=cor, outline=misturar(misturar(parte['cor'], TEXT, .30), BG, .30) if aberta and alto >= 7 else '', tags='bloco')
                 y = topo
             if self.vencido(m) and self.entrada >= 1:
                 self.create_oval(cx - 4, y - 14, cx + 4, y - 6, fill=ALERTA, outline='', tags='vencido')

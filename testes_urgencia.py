@@ -89,6 +89,13 @@ class UrgenciaTests(unittest.TestCase):
         self.assertEqual(len(set(usadas)), len(CORES) - 1)
         self.assertNotIn('Branco', usadas)
 
+    def test_paleta_nivelada_em_dois_registros(self):
+        from acentos import EDITORIAIS, PASTEIS, luminancia, tinta
+        fundas = [luminancia(viva(n)) for n in EDITORIAIS]
+        self.assertLess(max(fundas) - min(fundas), .01)
+        self.assertTrue(all(tinta(viva(n)) == '#ffffff' for n in EDITORIAIS))
+        self.assertTrue(all(tinta(viva(n)) == '#191916' for n in PASTEIS))
+
     def test_data_curta(self):
         hoje = date(2026, 12, 22)
         self.assertEqual(data_curta('24/12/2026', hoje), ('24 dez', 'em 2 dias'))

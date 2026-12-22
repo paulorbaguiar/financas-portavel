@@ -852,7 +852,7 @@ class Aplicativo:
         for c,rcompra in visiveis:
             proxima=rcompra['valor_proximo']
             q,n=rcompra['quitadas'],rcompra['quantidade']
-            situacao_compra=rcompra['situacao'] if c['cancelada'] or not rcompra['faltam'] else f'{q} de {n} pagas · '+rcompra['situacao']
+            situacao_compra=rcompra['situacao'] if c['cancelada'] or not rcompra['faltam'] else f'{q} de {n} pagas'+(' · Perto de terminar' if rcompra['situacao']=='Perto de terminar' else '')
             self.lista.linha(c['id'],c['descricao'],situacao_compra,self.data(rcompra['proximo']),
                 moeda(proxima) if proxima is not None else '—',c['accent'],c['icone'],
                 lambda i=c['id']:self.compra(i),(lambda i=c['id']:self.pagar_proxima(i)) if proxima is not None else None,
@@ -1098,7 +1098,7 @@ class Aplicativo:
             acao=None if c['cancelada'] else ('Editar compra',lambda:self.formulario_compra(identificador)),
             info=lambda:self.sobre_compra(identificador))
         atraso='' if not r['vencidas'] else '1 vencida' if r['vencidas']==1 else f'{r["vencidas"]} vencidas'
-        Abre(self.page,c['descricao'],'Saldo restante',moeda(r['saldo']),f'{r["quitadas"]} de {r["quantidade"]} pagas · '+(atraso or r['situacao']),icone=c['icone'],
+        Abre(self.page,c['descricao'],'Saldo restante',moeda(r['saldo']),f'{r["quitadas"]} de {r["quantidade"]} pagas'+(' · '+(atraso or r['situacao']) if atraso or r['situacao']!='Em andamento' else ''),icone=c['icone'],
             parcelas=(r['quitadas'],r['quantidade']))
         p=None if c['cancelada'] else self.proxima_pendente(identificador)
         self.proxima=p and proxima_parcela(self.page,f'Parcela {p["numero"]} de {r["quantidade"]}',

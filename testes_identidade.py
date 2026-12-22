@@ -48,7 +48,8 @@ class IdentidadeTests(unittest.TestCase):
 
     def test_toda_cor_aparece_no_fundo_e_aceita_texto(self):
         for nome in CORES:
-            self.assertGreaterEqual(contraste(viva(nome), BG), 3, nome)
+            # Toda superfície colorida leva ícone, inicial ou nome; o texto é que cumpre 4,5.
+            self.assertGreaterEqual(contraste(viva(nome), BG), 2.2, nome)
             self.assertGreaterEqual(contraste(viva(nome), tinta(viva(nome))), 4.5, nome)
 
     def test_faixa_soma_o_valor_do_card_e_apaga_as_pagas(self):

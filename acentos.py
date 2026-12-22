@@ -1,5 +1,6 @@
 """Cores de cartas; os nomes legados continuam válidos no banco local."""
 import colorsys
+import math
 from functools import lru_cache
 
 PASTEIS = {
@@ -32,20 +33,48 @@ def tons(nome):
     return base, '#'+''.join(f'{round(v*255):02x}' for v in detalhe)
 
 
+def oklab(cor):
+    """Claridade e croma como o olho percebe; o HLS chama de iguais um amarelo claro e um azul escuro."""
+    r,g,b = (v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in (int(cor[i:i+2],16)/255 for i in (1,3,5)))
+    l = (.4122214708*r+.5363325363*g+.0514459929*b)**(1/3)
+    m = (.2119034982*r+.6806995451*g+.1073969566*b)**(1/3)
+    s = (.0883024619*r+.2817188376*g+.6299787005*b)**(1/3)
+    return (.2104542553*l+.7936177850*m-.0040720468*s, 1.9779984951*l-2.4285922050*m+.4505937099*s,
+            .0259040371*l+.7827717662*m-.8086757660*s)
+
+
+def de_oklab(L, a, b):
+    l,m,s = (v**3 for v in (L+.3963377774*a+.2158037573*b, L-.1055613458*a-.0638541728*b, L-.0894841775*a-1.2914855480*b))
+    canais = (4.0767416621*l-3.3077115913*m+.2309699292*s, -1.2684380046*l+2.6097574011*m-.3413193965*s,
+              -.0041960863*l-.7034186147*m+1.7076147010*s)
+    return '#'+''.join(f'{round(255*max(0,min(1,12.92*v if v<=.0031308 else 1.055*v**(1/2.4)-.055))):02x}' for v in canais)
+
+
 @lru_cache(maxsize=None)
 def viva(nome):
-    """A cor da compra em todo lugar, da bolha à página inteira: mesmo matiz, sempre visível no fundo escuro.
+    """A cor da compra em todo lugar, da bolha à página inteira.
 
-    Os pastéis ganham corpo e os tons escuros clareiam até se destacarem do fundo."""
+    Dois registros, um claro (pastéis, texto escuro) e um profundo (editoriais, texto claro). Dentro de cada um todas as cores têm
+    a mesma claridade e croma parecido: muda o matiz, e lado a lado parecem uma família, sem uma gritar
+    mais que a outra."""
     base = CORES.get(nome, CORES['Branco'])
+    L,a,b = oklab(base)
+    croma = math.hypot(a,b)
     if nome not in EDITORIAIS and nome not in PASTEIS:
-        return base
-    h,l,s = colorsys.rgb_to_hls(*(int(base[i:i+2],16)/255 for i in (1,3,5)))
-    if nome in PASTEIS:
-        l,s = l-.09, min(.82,max(.42,s))
+        alvo,luz = croma,.90
+    elif nome in PASTEIS:
+        # O amarelo só é amarelo quando é claro; os acinzentados continuam discretos.
+        alvo,luz = (.028 if croma<.02 else .060), {'Amarelo':.88,'Lima':.86}.get(nome,.83)
     else:
-        l,s = max(.60,l+.18), s if s<.08 else max(.34,s*.92)
-    return '#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h,l,s))
+        alvo,luz = (croma if croma<.02 else min(.078,croma*1.15)), .40
+    escala = alvo/croma if croma else 0
+    cor = de_oklab(luz, a*escala, b*escala)
+    # Os profundos têm todos a mesma luminância: destacam-se do fundo do app sem perder a riqueza.
+    # Quem carrega a leitura é o texto claro sobre eles (acima de 6:1), não a borda da superfície.
+    while contraste(cor, '#222222') < 2.25:
+        luz += .002
+        cor = de_oklab(luz, a*escala, b*escala)
+    return cor
 
 
 def sugerir(usadas):
