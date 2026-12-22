@@ -8,6 +8,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
+from acentos import tinta
 from material_ui import Frame, Popup, IconButton, texto, fundo, TEXT, MUTED, INSET, EDGE, HOVER
 
 PASTA=Path(__file__).resolve().parent/'recursos'/'phosphor'
@@ -47,7 +48,7 @@ def bitmap(identificador,tamanho,cor=TEXT):
         return imagem
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=256)
 def bitmap_grande(identificador,tamanho,cor=TEXT,giro=0):
     """Desenho em 256 px (png-grande) para ícones grandes, já inclinado se pedido."""
     with Image.open(PASTA/'png-grande'/f'{identificador}.png') as original:
@@ -180,7 +181,9 @@ class CampoIcone(Frame):
     def __init__(self,parent,valor=''):
         super().__init__(parent)
         self.valor=validar_icone(valor);self.dialogo=None
-        self.preview=texto(self);self.preview.pack(side='left',padx=(0,12))
+        self.cor=TEXT
+        self.preview=tk.Canvas(self,width=48,height=48,bg=fundo(self),highlightthickness=0,bd=0)
+        self.preview.pack(side='left',padx=(0,12))
         self.nome=texto(self,wraplength=180);self.nome.pack(side='left',padx=(0,10))
         IconButton(self,'Escolher ícone',self.abrir,'edit').pack(side='left',padx=3)
         IconButton(self,'Usar ícone padrão',lambda:self.set(''),'undo').pack(side='left',padx=3)
@@ -188,12 +191,18 @@ class CampoIcone(Frame):
 
     def get(self):return self.valor
 
+    def pintar(self,cor):
+        self.cor=cor;self.atualizar()
+
     def set(self,valor):
         self.valor=validar_icone(valor);self.atualizar()
 
     def atualizar(self):
-        self.preview.foto=foto(self.preview,self.valor,36)
-        self.preview.configure(image=self.preview.foto)
+        # A prévia é a mesma bolha das listas, já na cor escolhida.
+        self.preview.delete('all')
+        self.preview.create_oval(1,1,47,47,fill=self.cor,outline='')
+        self.preview.foto=foto(self.preview,self.valor,28,tinta(self.cor))
+        self.preview.create_image(24,24,image=self.preview.foto)
         self.nome.configure(text=nome_icone(self.valor))
 
     def abrir(self):

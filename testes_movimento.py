@@ -7,7 +7,7 @@ from pathlib import Path
 import movimento as m
 from app import Aplicativo, tk
 from modelo import Banco
-from material_ui import Button, Popup, aplicar
+from material_ui import Button, Popup, aplicar, tintas
 
 
 class CurvasTests(unittest.TestCase):
@@ -187,7 +187,7 @@ class TransicaoComDeslizeTests(unittest.TestCase):
         self.assertEqual(self.app.canvas.coords(self.app.page_id), [0., 0.])
         for linha in self.app.lista.itens.values():
             titulo = linha.grid_slaves(row=0, column=2)[0]
-            self.assertEqual(titulo.cget('fg'), '#f5f1ea')
+            self.assertEqual(titulo.cget('fg'), tintas(linha.cor_cartao).texto)
         self.assertFalse(self.erros)
 
 

@@ -16,7 +16,7 @@ from cartoes import CORES_CARTAO
 from editorial_ui import misturar
 from icones_compras import foto
 from icones_ui import desenhar
-from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo
+from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo, contorno
 
 SEM_CARTAO = '#5b5852'
 SOMBRA = '#161615'
@@ -509,9 +509,12 @@ class Carrossel(tk.Canvas):
         meio = y + self.LINHA/2
         self.create_oval(x1 + 14, meio - 17, x1 + 48, meio + 17, fill=tom(cor), outline='')
         if apagar < .3:
-            if 'imagem' not in linha:
+            if item.get('letra'):
+                self.create_text(x1 + 31, meio, text=item['letra'], fill=tinta(cor), font=(fonte.SERIFA, -18))
+            elif 'imagem' not in linha:
                 linha['imagem'] = foto(self, item.get('icone', ''), 20, tinta(cor))
-            self.create_image(x1 + 31, meio, image=linha['imagem'])
+            if 'imagem' in linha:
+                self.create_image(x1 + 31, meio, image=linha['imagem'])
         largura = x2 - x1
         espaco_texto = max(60, largura - 64 - 210)
         self.create_text(x1 + 62, meio - 9, anchor='w', fill=tom(TEXT), font=self.fonte_titulo,
@@ -670,11 +673,11 @@ class AlternadorModo(tk.Canvas):
     def desenhar(self):
         self.delete('all')
         w, h = int(self['width']), int(self['height'])
-        retangulo(self, 2, 4, w - 2, h - 4, (h - 8)/2, fill=misturar(SURFACE, BG, .2),
+        self.create_polygon(contorno(2, 4, w - 2, h - 4, (h - 8)/2), fill=misturar(SURFACE, BG, .2),
                   outline=TEXT if self.focado else EDGE, width=2 if self.focado else 1)
         segmento = (w - 12) / 2
         x = 6 + self.pos * segmento
-        retangulo(self, x, 8, x + segmento, h - 8, (h - 16)/2, fill=TEXT, outline='')
+        self.create_polygon(contorno(x, 8, x + segmento, h - 8, (h - 16)/2), fill=TEXT, outline='')
         for i, (_, rotulo, icone) in enumerate(self.OPCOES):
             proximidade = max(0, 1 - abs(i - self.pos))
             cor = misturar(TEXT, BG, proximidade)

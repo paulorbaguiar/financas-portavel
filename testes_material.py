@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from app import Aplicativo, tk
 from modelo import Banco
-from material_ui import Button, TEXT, Letreiro
+from material_ui import Button, Letreiro, tintas
+from acentos import viva
 from movimento import esperar_movimento
 
 
@@ -57,7 +58,7 @@ class MaterialTests(unittest.TestCase):
         esperar_movimento(self.root)
         card=self.app.lista.itens[i]
         self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('text'),'Produto azul')
-        self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('fg'),TEXT)
+        self.assertEqual(card.grid_slaves(row=0,column=2)[0].cget('fg'),tintas(viva('Azul')).texto)
         self.app.formulario_compra(i);self.root.update()
         self.app.campos['descricao'].delete(0,'end')
         self.app.campos['descricao'].insert(0,'Produto editado')

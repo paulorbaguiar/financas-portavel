@@ -1,6 +1,6 @@
 """Cores de cartas; os nomes legados continuam válidos no banco local."""
-import fonte
 import colorsys
+from functools import lru_cache
 
 PASTEIS = {
     'Rosa':'#f9d2df', 'Coral':'#f7c9bf', 'Pêssego':'#f9dcc5',
@@ -32,10 +32,40 @@ def tons(nome):
     return base, '#'+''.join(f'{round(v*255):02x}' for v in detalhe)
 
 
-def tinta(cor):
+@lru_cache(maxsize=None)
+def viva(nome):
+    """A cor da compra para superfícies pequenas sobre o fundo escuro: mesmo matiz, sempre visível.
+
+    Os pastéis ganham corpo e os tons escuros clareiam até se destacarem do fundo."""
+    base = CORES.get(nome, CORES['Branco'])
+    if nome not in EDITORIAIS and nome not in PASTEIS:
+        return base
+    h,l,s = colorsys.rgb_to_hls(*(int(base[i:i+2],16)/255 for i in (1,3,5)))
+    if nome in PASTEIS:
+        l,s = l-.09, min(.82,max(.42,s))
+    else:
+        l,s = max(.60,l+.18), s if s<.08 else max(.34,s*.92)
+    return '#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h,l,s))
+
+
+def cor_de_card(nome):
+    """A cor cheia do card de resumo: os tons escuros como foram escolhidos, os claros com corpo."""
+    return CORES.get(nome, CORES['Branco']) if nome in EDITORIAIS else viva(nome)
+
+
+def luminancia(cor):
     valores = [int(cor[i:i+2],16)/255 for i in (1,3,5)]
-    lum = sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*peso
-              for v,peso in zip(valores,(.2126,.7152,.0722)))
+    return sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*peso
+               for v,peso in zip(valores,(.2126,.7152,.0722)))
+
+
+def contraste(a, b):
+    menor,maior = sorted((luminancia(a),luminancia(b)))
+    return (maior+.05)/(menor+.05)
+
+
+def tinta(cor):
+    lum = luminancia(cor)
     if (lum+.05)/.06 >= 4.5:
         return '#191916'
     return '#ffffff' if 1.05/(lum+.05) >= 4.5 else '#000000'
@@ -45,28 +75,66 @@ class CampoCor:
     """Constrói o controle apenas quando a UI pede; mantém importação do modelo leve."""
     def __new__(cls,parent,nome='Branco'):
         import tkinter as tk
-        from material_ui import Frame, Combobox, fundo
+        from material_ui import Frame, fundo, texto, TEXT, MUTED
         class Controle(Frame):
+            """Paleta clicável: a cor é escolhida vendo a cor. As setas do teclado percorrem a paleta."""
+            PASSO=34
             def __init__(self):
                 super().__init__(parent)
                 self.valor=tk.StringVar(self,value=nome)
-                self.combo=Combobox(self,values=list(CORES),state='readonly',
-                    textvariable=self.valor,width=18,style='Pill.TCombobox')
-                self.combo.pack(side='left',fill='x',expand=True)
-                self.amostra=tk.Canvas(self,width=78,height=42,bg=fundo(self),highlightthickness=0)
-                self.amostra.pack(side='left',padx=(12,0))
+                self.nomes=list(CORES)
+                self.sobre=None
+                self.colunas=14
+                self.paleta=tk.Canvas(self,width=1,height=2*self.PASSO,bg=fundo(self),highlightthickness=0,bd=0,
+                    takefocus=True,cursor='hand2')
+                self.paleta.pack(fill='x')
+                self.rotulo=texto(self,muted=True)
+                self.rotulo.pack(anchor='w',padx=4,pady=(4,0))
+                p=self.paleta
+                p.bind('<Configure>',self.dimensionar)
+                p.bind('<FocusIn>',lambda e:self.desenhar());p.bind('<FocusOut>',lambda e:self.desenhar())
+                p.bind('<Motion>',lambda e:self.apontar(self.em(e.x,e.y)))
+                p.bind('<Leave>',lambda e:self.apontar(None))
+                p.bind('<Button-1>',self.clicar)
+                for tecla,delta in (('Left',-1),('Right',1),('Up',None),('Down',None)):
+                    p.bind(f'<{tecla}>',lambda e,t=tecla,d=delta:self.andar(d or (-self.colunas if t=='Up' else self.colunas)))
                 self.valor.trace_add('write',lambda *args:self.desenhar())
                 self.desenhar()
+            def dimensionar(self,event):
+                self.colunas=max(1,min(14,event.width//self.PASSO))
+                altura=-(-len(self.nomes)//self.colunas)*self.PASSO
+                if int(self.paleta['height'])!=altura: self.paleta.configure(height=altura)
+                self.desenhar()
+            def em(self,x,y):
+                coluna,linha=int(x//self.PASSO),int(y//self.PASSO)
+                n=linha*self.colunas+coluna
+                return n if 0<=coluna<self.colunas and 0<=n<len(self.nomes) else None
+            def apontar(self,n):
+                if n!=self.sobre:
+                    self.sobre=n;self.desenhar()
+            def clicar(self,event):
+                self.paleta.focus_set()
+                n=self.em(event.x,event.y)
+                if n is not None: self.set(self.nomes[n])
+            def andar(self,delta):
+                n=self.nomes.index(self.get())+delta
+                if 0<=n<len(self.nomes): self.set(self.nomes[n])
+                return 'break'
             def desenhar(self):
-                base,detalhe=tons(self.get())
-                self.amostra.delete('all')
-                from PIL import Image, ImageDraw, ImageTk
-                imagem=Image.new('RGB',(234,126),fundo(self))
-                ImageDraw.Draw(imagem).rounded_rectangle((3,3,230,122),radius=33,fill=base,outline=detalhe,width=4)
-                self.amostra.foto=ImageTk.PhotoImage(imagem.resize((78,42),Image.Resampling.LANCZOS),master=self.amostra)
-                self.amostra.create_image(0,0,anchor='nw',image=self.amostra.foto)
-                self.amostra.create_text(28,21,text='Aa',fill=tinta(base),font=(fonte.FAMILIA,13,'bold'))
-                self.amostra.create_oval(50,11,68,30,fill=detalhe,outline='')
+                p=self.paleta;p.delete('all')
+                atual=self.get()
+                foco=p.focus_get()==p
+                for n,cor in enumerate(self.nomes):
+                    cx=(n%self.colunas+.5)*self.PASSO;cy=(n//self.colunas+.5)*self.PASSO
+                    if cor==atual:
+                        p.create_oval(cx-15,cy-15,cx+15,cy+15,outline=TEXT if foco else MUTED,width=2)
+                    r=10 if cor==atual else 13 if n==self.sobre else 12
+                    p.create_oval(cx-r,cy-r,cx+r,cy+r,fill=viva(cor),outline='')
+                self.rotulo.configure(text=self.nomes[self.sobre] if self.sobre is not None else atual)
+            def ao_mudar(self,acao):
+                """acao(cor viva) agora e a cada troca."""
+                self.valor.trace_add('write',lambda *args:acao(viva(self.get())))
+                acao(viva(self.get()))
             def get(self):return self.valor.get()
             def set(self,nome):self.valor.set(validar_cor(nome))
         return Controle()

@@ -1,55 +1,71 @@
 import unittest
 import tkinter as tk
-from editorial_ui import destaque
+from acentos import CORES, contraste, cor_de_card, viva
+from editorial_ui import Abre, destaque
+from material_ui import Frame, tintas
 
 
 class DestaqueTests(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.movimento_reduzido = True
-        self.root.geometry('1100x300')
+        self.root.geometry('1100x400')
 
     def tearDown(self):
         self.root.destroy()
 
-    def cartao(self, **opcoes):
-        box = destaque(self.root, 'Saldo restante', 'R$ 110,00', 'Perto de terminar', '#515b39', **opcoes)
+    def abre(self, nome='Fone', cor='#515b39', **opcoes):
+        pagina = Frame(self.root, surface=cor)
+        pagina.pack(fill='both', expand=True)
+        box = Abre(pagina, nome, 'Saldo restante', 'R$ 110,00', 'Perto de terminar', **opcoes)
         self.root.update()
         return box
 
-    def tipos(self, box):
-        return [box.type(item) for item in box.find_all()]
+    def test_resumo_tem_as_ondas_do_canto(self):
+        box = destaque(self.root, 'Saldo', 'R$ 110,00', 'Perto de terminar')
+        self.root.update()
+        self.assertIn('arc', [box.type(item) for item in box.find_all()])
 
-    def test_sem_icone_mantem_as_ondas_do_canto(self):
-        box = self.cartao()
-        self.assertIn('arc', self.tipos(box))
-        self.assertFalse(box.find_withtag('icone'))
+    def test_abertura_na_cor_da_pagina_com_icone_grande_ao_lado_do_nome_e_do_valor(self):
+        box = self.abre(icone='headphones', parcelas=(4, 10))
+        self.assertEqual(box.cget('bg'), '#515b39')
+        icone, nome, valor = (box.bbox(tag) for tag in ('icone', 'nome', 'valor'))
+        self.assertGreater(icone[2] - icone[0], 180)
+        self.assertLess(icone[2], nome[0] + 20)
+        for texto in (nome, valor):
+            self.assertTrue(icone[1] < (texto[1] + texto[3]) / 2 < icone[3])
+        self.assertTrue(box.find_withtag('parcelinhas'))
 
-    def test_com_icone_desenha_so_o_icone_grande_no_canto(self):
-        box = self.cartao(icone='headphones')
-        self.assertNotIn('arc', self.tipos(box))
-        self.assertNotIn('oval', self.tipos(box))
-        icone = box.find_withtag('icone')
-        self.assertEqual(len(icone), 1)
-        x, y = box.coords(icone[0])
-        w, h = box.winfo_width(), box.winfo_height()
-        self.assertEqual((x, y), (w - 140, h - 30))
-        # Grande e cortado pela borda de baixo.
-        x0, y0, x1, y1 = box.bbox(icone[0])
-        self.assertGreater(y1, h)
-        self.assertGreater(x1 - x0, 230)
-        # O valor continua por cima da decoração.
-        self.assertGreater(box.find_all().index(box.find_withtag('valor')[0]), box.find_all().index(icone[0]))
+    def test_icone_vazio_ou_desconhecido_usa_o_pacote(self):
+        for icone in ('', 'nao-existe'):
+            self.assertEqual(self.abre(icone=icone).icone, 'package')
 
-    def test_compra_sem_icone_usa_o_pacote(self):
-        box = self.cartao(icone='')
-        self.assertEqual(box.icone, 'package')
-        self.assertTrue(box.find_withtag('icone'))
+    def test_nome_longo_ganha_segunda_linha_sem_cobrir_o_valor(self):
+        self.root.geometry('680x500')
+        curto = int(self.abre('Fone').cget('height'))
+        box = self.abre('Passagem de ida e volta para Berlim com conexão em Lisboa')
+        self.assertGreater(int(box.cget('height')), curto)
+        self.assertLessEqual(box.bbox('nome')[3], box.bbox('valor')[1])
+        self.assertLessEqual(box.bbox('nome')[2], box.winfo_width())
 
-    def test_icone_desconhecido_volta_para_as_ondas(self):
-        box = self.cartao(icone='nao-existe')
-        self.assertIsNone(box.icone)
-        self.assertIn('arc', self.tipos(box))
+    def test_icone_flutua_e_a_sombra_fica_no_chao(self):
+        box = self.abre(icone='headphones')
+        icone, sombra = box.coords('icone'), box.coords('sombra')
+        box.erguer(6)
+        self.assertEqual(box.coords('icone')[1], icone[1] - 6)
+        self.assertEqual(box.coords('sombra'), sombra)
+
+    def test_assinatura_sem_imagem_leva_a_inicial(self):
+        box = self.abre('Spotify', letra='S')
+        self.assertEqual(box.itemcget('icone', 'text'), 'S')
+
+    def test_textos_e_botoes_legiveis_sobre_todas_as_cores(self):
+        for nome in CORES:
+            for cor in (viva(nome), cor_de_card(nome)):
+                t = tintas(cor)
+                for frente, atras in ((t.texto, cor), (t.suave, cor), (t.texto, t.botao), (t.texto, t.realce),
+                                      (t.sobre_forte, t.forte), (t.sobre_forte, t.forte_realce)):
+                    self.assertGreaterEqual(contraste(frente, atras), 4.5, (nome, cor, frente, atras))
 
 
 class IconesGrandesTests(unittest.TestCase):

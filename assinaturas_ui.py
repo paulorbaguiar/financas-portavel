@@ -1,7 +1,8 @@
 """Assinaturas em lista, com consulta separada da edição."""
 from material_ui import Frame
-from acentos import CampoCor, CORES
-from editorial_ui import Lista, destaque, detalhes_em_lista
+from acentos import CampoCor, cor_de_card, viva
+from identidade_ui import inicial
+from editorial_ui import Abre, Lista, destaque, detalhes_em_lista
 from datetime import date
 import sqlite3
 from tkinter import ttk
@@ -10,7 +11,7 @@ from modelo import moeda, valor_editavel
 from assinaturas import PERIODOS, proximas
 from imagens import CampoImagem
 from ui_basica import SeletorData
-from material_ui import texto, Button, capa, IconButton, Combobox
+from material_ui import texto, Button, IconButton, Combobox
 from cartoes_ui import CampoCartao, nome_cartao
 
 
@@ -25,16 +26,24 @@ class TelaAssinaturas:
         a=self.app
         if a.limpar_tela('assinaturas'): return
         area=None
-        a.cabecalho('Assinaturas',voltar=a.inicio,acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas,
+        a.cabecalho('Assinaturas',acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas,
             modo=('assinaturas',lambda:self.conteudo(area),self.recarregar))
         mensal,anual=self.banco.totais()
         registros=self.banco.listar()
         # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.
         equivalente=(anual+6)//12
         ativos=sum(r['ativa'] for r in registros)
-        destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano')
+        destaque(a.page,'Custo mensal equivalente',moeda(equivalente),f'{ativos} serviços ativos · '+moeda(anual)+' por ano',
+            composicao=[dict(nome=r['nome'],valor=self.por_mes(r),cor=viva(r['accent']),letra=inicial(r['nome']),
+                detalhe=moeda(self.por_mes(r))+' por mês  ·  '+r['tipo'],abrir=lambda i=r['id']:self.detalhes(i))
+                for r in registros if r['ativa']])
         area=Frame(a.page);area.pack(fill='x')
         self.conteudo(area)
+
+    @staticmethod
+    def por_mes(r):
+        intervalo=PERIODOS[r['tipo']]
+        return (r['valor']+intervalo//2)//intervalo
 
     def recarregar(self):
         if self.app.chave_tela=='assinaturas': self.mostrar()
@@ -49,12 +58,11 @@ class TelaAssinaturas:
             itens=[]
             for r in registros:
                 datas=proximas(r,quantidade=1)
-                intervalo=PERIODOS[r['tipo']]
                 itens.append((r['cartao_id'],dict(titulo=r['nome'],
                     subtitulo=r['tipo'] if r['ativa'] else 'Cancelada',
                     data='Próxima '+datas[0].strftime('%d/%m/%Y') if datas else 'Sem cobranças previstas',
-                    valor=moeda(r['valor']),icone='credit-card',
-                    mensal=(r['valor']+intervalo//2)//intervalo if r['ativa'] else 0,
+                    valor=moeda(r['valor']),letra=inicial(r['nome']),
+                    mensal=self.por_mes(r) if r['ativa'] else 0,
                     abrir=lambda i=r['id']:self.detalhes(i))))
             def resumir(lista):
                 n=len(lista)
@@ -65,8 +73,8 @@ class TelaAssinaturas:
             datas=proximas(r,quantidade=1)
             dia=datas[0].strftime('%d/%m/%Y') if datas else '—'
             sub=r['tipo'] if r['ativa'] else 'Cancelada'
-            self.lista.linha(r['id'],r['nome'],sub,dia,moeda(r['valor']),r['accent'],'credit-card',
-                               lambda i=r['id']:self.detalhes(i))
+            self.lista.linha(r['id'],r['nome'],sub,dia,moeda(r['valor']),r['accent'],'',
+                               lambda i=r['id']:self.detalhes(i),letra=inicial(r['nome']))
         if not registros:
             a.painel('Nenhuma assinatura cadastrada',area)
 
@@ -83,15 +91,14 @@ class TelaAssinaturas:
         a=self.app
         self.identificador=identificador
         r=self.banco.obter(identificador)
-        if a.limpar_tela(('assinatura',identificador)): return
-        a.cabecalho(r['nome'],'Cancelada' if not r['ativa'] else '',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
-        if r['imagem']: capa(a.page,r['imagem'],icone=True)
-        destaque(a.page,'Valor por cobrança',moeda(r['valor']),f'Dia {r["dia"]}',CORES[r['accent']])
+        if a.limpar_tela(('assinatura',identificador),cor_de_card(r['accent'])): return
+        a.cabecalho('','',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
+        Abre(a.page,r['nome'],'Valor por cobrança',moeda(r['valor']),('' if r['ativa'] else 'Cancelada · ')+f'Dia {r["dia"]}',
+            letra=inicial(r['nome']),imagem=r['imagem'])
         datas=proximas(r)
-        intervalo=PERIODOS[r['tipo']]
         detalhes_em_lista(a.page,[('Periodicidade',r['tipo']),
             ('Próxima cobrança',datas[0].strftime('%d/%m/%Y') if datas else '—'),
-            ('Equivalente mensal',moeda((r['valor']+intervalo//2)//intervalo)),
+            ('Equivalente mensal',moeda(self.por_mes(r))),
             ('Cartão',nome_cartao(a.banco.cartoes.listar(),r['cartao_id'])),
             ('Cor',r['accent'])])
         Button(a.page,'Cancelar assinatura' if r['ativa'] else 'Reativar assinatura',self.alterar_situacao).pack(anchor='center',pady=(18,12))
