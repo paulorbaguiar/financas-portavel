@@ -24,7 +24,7 @@ def calcular(banco, hoje=None):
             resultado['pago_canceladas'] += pago
             resultado['compras'].append(dict(id=compra['id'],descricao=compra['descricao'],
                 quantidade=len(parcelas),quitadas=len(pagas),faltam=0,saldo=0,pago=pago,
-                juros_pagos=juros_pagos,proximo=None,valor_proximo=None,termino=None,situacao='Cancelada'))
+                juros_pagos=juros_pagos,proximo=None,valor_proximo=None,termino=None,vencidas=0,situacao='Cancelada'))
             continue
         resultado['total'] += compra['valor_total']
         resultado['base'] += compra['valor_base']
@@ -55,8 +55,11 @@ def calcular(banco, hoje=None):
             proximo=proxima['vencimento'] if proxima else None,
             valor_proximo=proxima['valor'] if proxima else None,
             termino=max((p['vencimento'] for p in abertas), default=None),
-            situacao='Concluída' if not abertas else 'Perto de terminar' if len(abertas) <= 3 else 'Em andamento'))
-    resultado['compras'].sort(key=lambda c: (c['faltam'] == 0, c['faltam'], c['descricao']))
+            vencidas=sum(p['vencimento'] < hoje.isoformat() for p in abertas),
+            situacao='Concluída' if not abertas else
+                'Perto de terminar' if len(abertas) <= min(3, len(pagas)) else 'Em andamento'))
+    # O que vence antes vem antes: as vencidas abrem a lista e as encerradas fecham.
+    resultado['compras'].sort(key=lambda c: (c['proximo'] is None, c['proximo'] or '', c['descricao']))
     return resultado
 
 
@@ -83,6 +86,14 @@ def mensal(banco, ano, mes, hoje=None):
                 r['pago'] += p['valor_pago']
                 r['descontos'] += p['valor'] - p['valor_pago']
     return r
+
+
+def vencido_antes(banco, periodo, hoje=None):
+    """O que ficou em aberto de meses anteriores ao período."""
+    return banco.conexao.execute("""
+        SELECT coalesce(sum(p.valor),0) FROM parcelas p JOIN compras c ON c.id=p.compra_id
+        WHERE c.cancelada=0 AND p.data_pagamento IS NULL AND p.vencimento<? AND p.vencimento<?""",
+        (periodo.isoformat(),(hoje or date.today()).isoformat())).fetchone()[0]
 
 
 def mes_por_compra(banco, periodo):

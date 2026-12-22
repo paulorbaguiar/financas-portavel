@@ -253,6 +253,16 @@ def ler_data(texto):
         raise ValueError('Use uma data válida no formato DD/MM/AAAA.') from None
 
 
+def quando(dia, hoje=None):
+    """Distância até o vencimento em palavras; longe de hoje, a data já basta."""
+    faltam = (date.fromisoformat(dia) - (hoje or date.today())).days
+    if faltam < 0:
+        return 'Vencida há 1 dia' if faltam == -1 else f'Vencida há {-faltam} dias'
+    if faltam < 2:
+        return 'Amanhã' if faltam else 'Hoje'
+    return f'Em {faltam} dias' if faltam <= 14 else ''
+
+
 def situacao(parcela):
     if parcela['data_pagamento']:
         return 'Antecipada' if parcela['data_pagamento'] < parcela['vencimento'] else 'Paga'

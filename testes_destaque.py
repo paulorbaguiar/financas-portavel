@@ -1,6 +1,6 @@
 import unittest
 import tkinter as tk
-from acentos import CORES, contraste, cor_de_card, viva
+from acentos import CORES, contraste, viva
 from editorial_ui import Abre, destaque
 from material_ui import Frame, tintas
 
@@ -61,7 +61,8 @@ class DestaqueTests(unittest.TestCase):
 
     def test_textos_e_botoes_legiveis_sobre_todas_as_cores(self):
         for nome in CORES:
-            for cor in (viva(nome), cor_de_card(nome)):
+            # A página, a carta e o painel da próxima parcela.
+            for cor in (viva(nome), tintas(viva(nome)).botao):
                 t = tintas(cor)
                 for frente, atras in ((t.texto, cor), (t.suave, cor), (t.texto, t.botao), (t.texto, t.realce),
                                       (t.sobre_forte, t.forte), (t.sobre_forte, t.forte_realce)):

@@ -19,6 +19,7 @@ Tudo fica na raiz, sem pacotes.
 - `material_ui.py`: tema ativo (creme, superfícies planas). `neumorfismo.py` só reexporta, por compatibilidade.
 - `editorial_ui.py`: resumo, abertura colorida dos detalhes (`Abre`) e linhas de consulta compartilhados; `Lista(..., cartas=True)` liga as linhas em cards.
 - `identidade_ui.py`: a cor e o ícone da compra em uso: `Bolha`, `Parcelinhas` (um traço por parcela), `Faixa` (composição do valor nos cards de resumo) e `Historico` (gráfico mês a mês).
+- `avisos_rapidos.py`: `AvisoRapido`, a pílula no pé da janela com a ação de desfazer (`app.avisar`).
 - `movimento.py`: motor de animação. `abertura.py` + `logo.py`: abertura animada.
 - `fonte.py`, `icones_ui.py`, `icones_compras.py`, `acentos.py`: tipografia, ícones e cores das cartas.
 - `recursos/phosphor/`: ícones Phosphor (MIT) já renderizados em PNG.
@@ -48,8 +49,10 @@ Rode os arquivos que a mudança toca e, antes do PR, todos os `testes*.py`, um a
 
 - **Animações** passam por `movimento.py` (`Relogio`, `tween`, `Mola`, `Palco`, durações `MICRO`/`CURTO`/`MEDIO`/`LONGO`/`ENFASE`). Não crie loops de `after` próprios para animar. Respeite "Reduzir movimento" (`movimento.reduzido(widget)`).
 - **Ícones** são Phosphor: duotone nas compras, regular na interface. Os ids do catálogo continuam os ids antigos (Tabler) para não migrar o banco; o campo `phosphor` diz o desenho.
-- **Cor da compra**: use `acentos.viva(nome)` em superfícies pequenas (bolhas, traços, faixa, gráfico) e nas linhas em card, e `acentos.cor_de_card(nome)` na página inteira de uma compra, parcela ou assinatura (`limpar_tela(rota, cor)`; o menu acompanha); texto por cima sai de `acentos.tinta(cor)`. A cor nunca vai sozinha: leva ícone, inicial ou nome.
+- **Cor da compra**: use sempre `acentos.viva(nome)`, da bolha à página inteira de uma compra, parcela ou assinatura (`limpar_tela(rota, cor)`; o menu acompanha), para a compra ter a mesma cor em toda tela. A paleta sai de OKLab em dois registros (pastéis claros, editoriais profundos) com claridade e croma nivelados: não ajuste uma cor isolada. Cadastro novo nasce com `acentos.sugerir`; texto por cima sai de `acentos.tinta(cor)`. A cor nunca vai sozinha: leva ícone, inicial ou nome.
 - **Sobre a cor**: textos, linhas e botões saem de `material_ui.tintas(superficie)`, que garante contraste de 4,5 em toda a paleta. `texto()`, `Button` e `Scrollbar` já leem a superfície do pai; não fixe `TEXT`, `MUTED` ou `EDGE` em telas de detalhe.
+- **Urgência**: a cor é da compra, então o atraso nunca depende dela. Listas seguem o vencimento, com as vencidas primeiro; o atraso vai no `Selo` (ponto e palavra em negrito, `editorial_ui`) e o termo é sempre "Vencida". Só o que pede ação agora tem botão `primary`; os outros usam `contornado=True`. Um elemento forte por linha: não some selo cheio, ícone escuro e botão.
+- **Pagamento**: todo "Pagar" abre `app.formulario_pagamento(id)`, sem sair da tela, e termina no aviso com "Desfazer".
 - **Cantos**: `material_ui.contorno` devolve arcos de verdade; não use `smooth=True` com ele.
 - **Janela estreita**: o mínimo é 680 px. Colunas secundárias saem em `Lista.CORTES`; teste em 680, 940 e 1200.
 - **Fontes**: leia `fonte.FAMILIA` (texto, Avenir Next no Mac) e `fonte.SERIFA` (títulos, Charter no Mac) na hora de desenhar. Não fixe nomes de fonte. Exceção: `logo.py` usa Georgia.

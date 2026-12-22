@@ -2,18 +2,19 @@
 import fonte
 import math
 import time
+from datetime import date
 import tkinter as tk
 import tkinter.font as tkfont
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageTk
 from acentos import tinta, viva
 from icones_compras import foto_grande, validar_icone
-from identidade_ui import Bolha, Faixa, Parcelinhas, cortar, desenhar_parcelinhas
+from modelo import quando
+from identidade_ui import ALERTA, Bolha, Faixa, Parcelinhas, cortar, desenhar_parcelinhas
 from material_ui import BG, TEXT, MUTED, EDGE, INSET, contorno, Frame, Button, IconButton, Animacao, texto, fundo, tintas
-from movimento import na_janela, palco, reduzido, surgir_texto, tween, ENTRADA, PADRAO, quartica
+from movimento import Mola, na_janela, palco, reduzido, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
 ROW_HOVER = '#2d2c29'
-ALERTA = '#edba99'
 ARTE_LADO = 92
 ARTE_GIRO = -14
 
@@ -22,6 +23,57 @@ def misturar(cor, destino, proporcao):
     canais = (round(int(cor[i:i+2], 16)*(1-proporcao) + int(destino[i:i+2], 16)*proporcao)
               for i in (1, 3, 5))
     return '#' + ''.join(f'{v:02x}' for v in canais)
+
+
+MESES_CURTOS = ('jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez')
+
+
+def data_curta(data, hoje=None):
+    """'24/12/2026' em duas leituras: ('24 dez', 'em 2 dias'); longe de hoje, o ano se for outro."""
+    if len(data) != 10:
+        return data, ''
+    hoje = hoje or date.today()
+    dia = date(int(data[6:]), int(data[3:5]), int(data[:2]))
+    prazo = '' if dia < hoje else quando(dia.isoformat(), hoje).lower()
+    return f'{dia.day} {MESES_CURTOS[dia.month-1]}', prazo or (str(dia.year) if dia.year != hoje.year else '')
+
+
+class Selo(tk.Canvas):
+    """Um ponto e a palavra, na tinta da carta. É o sinal de atraso onde a cor já diz outra coisa;
+    o peso da linha fica com o botão."""
+    def __init__(self, parent, texto, tom, bg):
+        medida = tkfont.Font(parent, family=fonte.FAMILIA, size=10, weight='bold')
+        largura, altura = medida.measure(texto) + 13, medida.metrics('linespace') + 2
+        super().__init__(parent, width=largura, height=altura, bg=bg, bd=0, highlightthickness=0)
+        self.texto = texto
+        self.create_oval(1, altura/2 - 3, 7, altura/2 + 3, fill=tom.texto, outline='')
+        self.create_text(12, altura/2, text=texto, anchor='w', fill=tom.texto, font=medida)
+        self.fonte = medida
+
+
+def escrever_valor(tela, x, y, valor, tamanho, **opcoes):
+    """O número em corpo grande e o 'R$' pequeno na mesma linha de base: a quantia, não a moeda, é a notícia."""
+    grande = tkfont.Font(tela, family=fonte.SERIFA, size=tamanho)
+    tags = opcoes.pop('tags', ())
+    if valor.startswith('R$ '):
+        miuda = tkfont.Font(tela, family=fonte.SERIFA, size=round(tamanho*.48))
+        base = lambda f: (f.metrics('ascent') - f.metrics('descent')) / 2
+        tela.create_text(x + 2, y + base(grande) - base(miuda), text='R$', anchor='w', font=miuda, tags=tags, **opcoes)
+        x += miuda.measure('R$') + round(tamanho*.24)
+    tela.create_text(x, y, text=sem_cifra(valor), anchor='w', font=grande, tags=(*tags, 'valor'), **opcoes)
+
+
+def sem_cifra(valor):
+    return valor.removeprefix('R$ ')
+
+
+def reticencias(rotulo):
+    """Um rótulo que não cabe termina em '…' em vez de ser cortado no meio da letra."""
+    inteiro, medida = rotulo.cget('text'), tkfont.Font(rotulo, font=rotulo.cget('font'))
+
+    def ajustar(event):
+        rotulo.configure(text=cortar(inteiro, medida, event.width - 4))
+    rotulo.bind('<Configure>', ajustar, add='+')
 
 
 def centavos(valor):
@@ -60,7 +112,7 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
         t = min(1, (agora-inicio[0])/duracao)
         atual = round(origem + (destino-origem)*(1-(1-t)**4))
         box.valor_exibido = formatar(atual) if t < 1 else valor
-        box.itemconfigure('valor', text=box.valor_exibido)
+        box.itemconfigure('valor', text=sem_cifra(box.valor_exibido))
         if t < 1:
             box.job_valor = box.after(16, quadro)
 
@@ -69,7 +121,7 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
         if atraso is None:
             box.valor_exibido = valor
             if box.winfo_exists():
-                box.itemconfigure('valor', text=valor)
+                box.itemconfigure('valor', text=sem_cifra(valor))
             return
         box.job_valor = box.after(40 + round(atraso*1000), quadro)
 
@@ -96,12 +148,16 @@ def detalhes_em_lista(parent, pares):
 
 def arte_da_linha(tela, w, h, cor, icone, letra):
     """O ícone da compra (ou a inicial do serviço) grande e inclinado, saindo pela borda da carta."""
-    tom = misturar(cor, tintas(cor).texto, .72)
+    tom = misturar(cor, tintas(cor).texto, .46)
     if letra:
         tela.create_text(44, h/2 + 4, text=letra, fill=tom, angle=ARTE_GIRO % 360,
                          font=(fonte.SERIFA, -96), tags='arte')
     else:
         tela.create_image(42, h/2 + 7, image=foto_grande(tela, icone, ARTE_LADO, tom, giro=ARTE_GIRO), tags='arte')
+
+
+def vencimento_iso(data):
+    return f'{data[6:]}-{data[3:5]}-{data[:2]}'
 
 
 def cartao_de_linha(linha, cor, raio=18, arte=None):
@@ -302,7 +358,7 @@ class Abre(tk.Canvas):
         self.create_text(x, 40 + extra/2, text=nome, width=livre, anchor='w', font=letra, tags=('texto', 'nome'))
         topo = 40 + extra
         self.create_text(x + 1, topo + 43, text=self.rotulo, anchor='w', font=(fonte.FAMILIA, 13), tags='suave')
-        self.create_text(x - 1, topo + 84, text=self.valor_exibido, anchor='w', font=(fonte.SERIFA, 42), tags=('texto', 'valor'))
+        escrever_valor(self, x - 1, topo + 84, self.valor_exibido, 42, tags=('texto',))
         if self.contexto:
             medida = tkfont.Font(self, family=fonte.FAMILIA, size=12)
             self.create_text(x + 1, topo + 128, text=cortar(self.contexto, medida, livre), anchor='w', font=medida, tags='suave')
@@ -347,10 +403,40 @@ class Abre(tk.Canvas):
         self.flutuando = tween(self, 3.2 * self.CICLOS, quadro, lambda t: t, ao_fim=fim)
 
 
-def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=()):
+def proxima_parcela(parent, titulo, detalhe, valor, vencida, pagar, abrir):
+    """O próximo passo da compra, com a única ação forte da página."""
+    cor = tintas(str(fundo(parent))).botao
+    tom = tintas(cor)
+    linha = tk.Frame(parent, bg=cor, padx=20, pady=12)
+    linha.surface_color = cor
+    cartao_de_linha(linha, cor)
+    linha.pack(fill='x', pady=(0, 10))
+    linha.columnconfigure(0, weight=1)
+    nome = tk.Label(linha, text=titulo, bg=cor, fg=tom.texto, anchor='w', font=(fonte.FAMILIA, 14, 'bold'))
+    nome.grid(row=0, column=0, sticky='w')
+    if vencida:
+        Selo(linha, detalhe, tom, cor).grid(row=1, column=0, sticky='w', pady=(2, 0))
+    else:
+        tk.Label(linha, text=detalhe, bg=cor, fg=tom.texto, anchor='w').grid(row=1, column=0, sticky='w')
+    quantia = tk.Label(linha, text=valor, bg=cor, fg=tom.texto, font=(fonte.FAMILIA, 16, 'bold'))
+    quantia.grid(row=0, column=1, rowspan=2, padx=14)
+    linha.pagar = Button(linha, 'Pagar parcela', pagar, icon='check', primary=True, so_texto=True)
+    linha.pagar.grid(row=0, column=2, rowspan=2)
+    for widget in linha.winfo_children():
+        if widget is not linha.pagar:
+            widget.configure(cursor='hand2')
+            widget.bind('<Button-1>', lambda event: abrir())
+    rotulos = [w for w in linha.winfo_children() if isinstance(w, tk.Label)]
+    entrada_de_linha(linha, rotulos, (linha.pagar,), 2)
+    return linha
+
+
+def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=(), notas=()):
     """Cartão de resumo das telas que somam várias compras.
 
-    `composicao`: de que compras o valor é feito, numa faixa (ver identidade_ui.Faixa)."""
+    `composicao`: de que compras o valor é feito, numa faixa (ver identidade_ui.Faixa).
+    `notas`: pares (texto, é alerta) à direita, com o que o valor principal não soma."""
+    medida_nota = tkfont.Font(parent, family=fonte.FAMILIA, size=12)
     ink = TEXT if tinta(cor) == '#ffffff' else tinta(cor)
     altura = 100 if not contexto else 146
     box = tk.Canvas(parent, bg=BG, bd=0, highlightthickness=0)
@@ -382,15 +468,18 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=()):
         e = box.entrada
         box.delete('all')
         box.create_polygon(contorno(0, 0, w, h, 22), fill=cor, outline='')
-        mistura = misturar(cor, ink, .18)
+        mistura = misturar(cor, ink, .09)
         ondas_do_canto(box, w, h, cor, mistura, e)
         cantos(box, w, h)
         texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
         box.create_text(24, 25, text=rotulo, fill=texto_cor, anchor='w', font=(fonte.FAMILIA, 13))
-        box.create_text(22, 66, text=box.valor_exibido, fill=texto_cor, anchor='w', font=(fonte.SERIFA, 36), tags='valor')
+        escrever_valor(box, 22, 66, box.valor_exibido, 36, fill=texto_cor)
         if contexto:
             box.create_text(24, 108, text=box.legenda, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
                             anchor='w', font=(fonte.FAMILIA, 12), tags='legenda')
+        for n, (nota, alerta) in enumerate(notas):
+            box.create_text(w - 24, 25 + n * 24, text=nota, anchor='e', font=medida_nota, tags='nota',
+                            fill=misturar(cor, ALERTA if alerta else MUTED, min(1.0, e * 2.2)))
         if faixa:
             faixa.desenhar(16, h - Faixa.ALTURA - 16, w - 32, cor, e)
     box.bind('<Configure>', desenhar)
@@ -462,8 +551,10 @@ class Lista(Frame):
                 linha.columnconfigure(coluna, minsize=0 if coluna in fora else 100 if coluna == data else 114)
         if hasattr(linha, 'nota') and linha.data_curta:
             # Sem espaço, fica o essencial da nota: o andamento ('4 de 12 pagas').
-            nota = linha.subtitulo.split(' · ')[0] if self.compras and self.nivel > 1 else linha.subtitulo
-            linha.nota.configure(text=f'{linha.data_curta} · {nota}' if data in fora else nota)
+            nota = linha.subtitulo.split(' · ')[0] if self.compras and self.nivel else linha.subtitulo
+            if linha.selo and self.nivel > 1:
+                nota = ''  # O selo ocupa o lugar; os traços continuam dizendo o andamento.
+            linha.nota.configure(text=' · '.join(filter(None, (linha.data_curta, nota))) if data in fora else nota)
 
     def colunas_compra(self, linha):
         for coluna, largura in enumerate((*((84, 100) if self.cartas else (100, 56)), 0, 114, 114, 114, 86, 44)):
@@ -494,20 +585,26 @@ class Lista(Frame):
         self.itens[chave] = linha
         linha.columnconfigure(0, minsize=84)
         linha.columnconfigure(2, weight=1)
-        if atrasada:
-            # Um tom de alerta se perderia sobre a cor da compra: o aviso vai em palavra e negrito.
-            subtitulo = 'Vencida · ' + subtitulo
-        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=cor,
-                       fg=tom.texto if atrasada else tom.suave, font=(fonte.FAMILIA, 10, 'bold' if atrasada else 'normal'))
-        dia.grid(row=0, column=1, rowspan=3, sticky='w', padx=4)
+        dia_curto, prazo = data_curta(data)
+        dia = tk.Label(linha, text=dia_curto, width=0 if self.compras else 9, anchor='w', bg=cor,
+                       fg=tom.texto, font=(fonte.FAMILIA, 12, 'bold' if atrasada else 'normal'))
+        dia.grid(row=0, column=1, rowspan=1 if prazo else 3, sticky='w', padx=4)
+        espera = tk.Label(linha, text=prazo, anchor='w', bg=cor, fg=tom.suave)
+        if prazo:
+            espera.grid(row=1, column=1, sticky='w', padx=4)
         titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=cor, fg=tom.texto, font=(fonte.FAMILIA, 14, 'bold'))
         titulo.grid(row=0, column=2, sticky='ew')
+        reticencias(titulo)
+        # Um tom de alerta se perderia sobre a cor da compra: o atraso vai num selo escuro.
+        linha.selo = Selo(linha, quando(vencimento_iso(data)), tom, cor) if atrasada else None
+        if linha.selo:
+            linha.selo.grid(row=1, column=2, sticky='w', pady=(1, 0))
         nota = tk.Label(linha, text=subtitulo, anchor='w', bg=cor, fg=tom.suave)
-        nota.grid(row=1, column=2, sticky='w')
-        linha.nota, linha.subtitulo, linha.data_curta = nota, subtitulo, data
+        nota.grid(row=1, column=2, sticky='w', padx=(int(linha.selo['width']) + 6 if linha.selo else 0, 0))
+        linha.nota, linha.subtitulo, linha.data_curta = nota, subtitulo, dia_curto
         total = tk.Label(linha, text=valor, anchor='e', fg=tom.texto, bg=cor, font=(fonte.FAMILIA, 14, 'bold'))
         total.grid(row=0, column=3, rowspan=3, sticky='e', padx=4)
-        clicaveis=[linha, linha.tela_cartao, dia, titulo, nota, total]
+        clicaveis=[linha, linha.tela_cartao, dia, espera, titulo, nota, total] + ([linha.selo] if linha.selo else [])
         if parcelas:
             tracos = Parcelinhas(linha, chave, *parcelas, tom.texto, cor, tom.borda)
             tracos.grid(row=2, column=2, sticky='ew', pady=(5, 0))
@@ -519,7 +616,8 @@ class Lista(Frame):
                 clicaveis.append(detalhe)
         botoes = []
         if pagar:
-            botao_pagar = Button(linha, 'Pagar', pagar, icon='check', width=80)
+            # Só o que venceu pede ação agora; nas outras o botão existe sem disputar atenção.
+            botao_pagar = Button(linha, 'Pagar', pagar, icon='check', width=78, primary=atrasada, contornado=not atrasada, so_texto=True)
             botao_pagar.grid(row=0, column=6, rowspan=3)
             botoes.append(botao_pagar)
         linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=cor, hover_color=tom.realce)
@@ -554,7 +652,8 @@ class Lista(Frame):
         titulo.grid(row=0, column=2, sticky='ew')
         nota = tk.Label(linha, text=subtitulo, anchor='w', bg=BG, fg=ALERTA if atrasada else MUTED)
         nota.grid(row=1, column=2, sticky='w')
-        linha.nota, linha.subtitulo, linha.data_curta = nota, subtitulo, data
+        linha.nota, linha.subtitulo, linha.data_curta, linha.selo = nota, subtitulo, data, None
+        reticencias(titulo)
         total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=BG, font=(fonte.FAMILIA, 14, 'bold'))
         total.grid(row=0, column=3, rowspan=3, sticky='e', padx=4)
         clicaveis=[linha, dia, marca, titulo, nota, total]
@@ -589,6 +688,14 @@ def realce_de_linha(linha, fundos=None):
     linha.realcada = False
     base = linha.cor_cartao
     acesa = misturar(base, tintas(base).realce, .2)
+    andado = [0.0]
+
+    def deslocar(dx):
+        # O ícone sai um pouco mais da borda, na direção de quem vai abrir a compra.
+        linha.tela_cartao.move('arte', dx - andado[0], 0)
+        andado[0] = dx
+    mola = Mola(linha, 0.0, deslocar, rigidez=260, atrito=17)
+    linha.tela_cartao.bind('<Configure>', lambda e: andado.__setitem__(0, 0.0), add='+')
 
     def animar(ativo):
         if ativo == linha.realcada:
@@ -598,6 +705,7 @@ def realce_de_linha(linha, fundos=None):
         alvo = acesa if ativo else base
         movimento.iniciar(lambda t: linha.pintar(misturar(origem, alvo, t) if t < 1 else alvo),
                           0.14 if ativo else 0.22)
+        mola.ir(7.0 if ativo else 0.0)
         # A seta de abrir anda um pouco para a direita, convidando ao clique.
         if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
             linha.abrir.empurrar(5 if ativo else 0)

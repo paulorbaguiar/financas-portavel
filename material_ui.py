@@ -405,13 +405,15 @@ class Panel(tk.Canvas):
 
 
 class Button(tk.Canvas):
-    def __init__(self, parent, text, command, width=None, icon=None, primary=False, icon_only=False,pill=False,fill=None,ink=None,hover_color=None):
+    def __init__(self, parent, text, command, width=None, icon=None, primary=False, icon_only=False,pill=False,fill=None,ink=None,hover_color=None,contornado=False,so_texto=False):
         import tkinter.font as font
         self.font = font.Font(family=fonte.FAMILIA, size=10, weight='bold')
         self.text, self.command = text, command
         self.icon = icon or icone_da_acao(text)
         self.label = '' if icon_only else text.strip('＋‹› ').strip()
         self.primary = primary
+        self.so_texto = so_texto
+        self.contornado = contornado  # Ação secundária: a borda, e não o preenchimento, mostra o botão.
         self.pill = pill
         self.surface_color = fundo(parent)
         super().__init__(parent, bg=self.surface_color, highlightthickness=0, bd=0, takefocus=True,
@@ -460,8 +462,11 @@ class Button(tk.Canvas):
                 fill=self.cor_atual,outline=self.tintas.borda,width=1,tags='corpo')
             total = self.font.measure(self.label) + 28 if self.label else 20
             x = (w-total)/2
-            self.create_image(x+10,h/2,image=self.icon_image,tags=('conteudo','corpo'))
-            if self.label:
+            if self.so_texto:
+                self.create_text(w/2,h/2,text=self.label,font=self.font,fill=self.ink,tags=('conteudo','corpo'))
+            else:
+                self.create_image(x+10,h/2,image=self.icon_image,tags=('conteudo','corpo'))
+            if self.label and not self.so_texto:
                 self.create_text(x+28,h/2,anchor='w',text=self.label,font=self.font,fill=self.ink,tags=('conteudo','corpo'))
             self.escala_aplicada=1.0
             self.deslocamento_aplicado=0.0
@@ -471,7 +476,7 @@ class Button(tk.Canvas):
         alvo=(t.forte_realce if ativo else t.forte) if self.primary else (t.realce if ativo else t.botao)
         if self.custom_fill:
             alvo=(self.custom_hover or self.custom_fill) if self.hover or self.pressed else self.custom_fill
-        self.itemconfigure(self.surface_item,outline=self.tintas.texto if focused else alvo,width=2 if focused else 1)
+        self.itemconfigure(self.surface_item,outline=self.tintas.texto if focused else self.tintas.suave if self.contornado else alvo,width=2 if focused else 1)
         self.movimento.cancelar()
         if self.pressed:
             self.cor_atual=alvo

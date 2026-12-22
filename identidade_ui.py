@@ -5,6 +5,7 @@ a cor: a bolha leva o ícone, a faixa leva ícone e nome, o histórico diz os no
 ao passar o mouse.
 """
 import fonte
+from datetime import date
 import tkinter as tk
 import tkinter.font as tkfont
 from acentos import tinta, viva
@@ -13,6 +14,7 @@ from material_ui import BG, TEXT, MUTED, EDGE, SURFACE, contorno, fundo
 from movimento import na_janela, palco, tween, misturar, quartica, PADRAO, LONGO
 
 OUTRAS = '#8b857c'
+ALERTA = '#edba99'
 
 
 def lembrar(widget, chave, valor):
@@ -195,7 +197,7 @@ class Faixa:
 
 
 class Historico(tk.Canvas):
-    """Meses em colunas empilhadas pelas cores das compras: cheio é pago, apagado é a pagar."""
+    """Meses em colunas empilhadas pelas cores das compras: cheio é pago, contornado é a pagar."""
     ALTURA = 236
     BASE = 34
     TOPO = 52
@@ -237,12 +239,16 @@ class Historico(tk.Canvas):
     def clicar(self, event):
         self.ao_escolher(self.meses[self.em(event.x)]['mes'])
 
+    def vencido(self, m):
+        """Mês que já passou com parcela em aberto: não é futuro, é atraso."""
+        return bool(m['aberto']) and m['mes'] < date.today().isoformat()[:7]
+
     def leitura(self):
         """Texto do mês apontado (ou do escolhido): os números que as colunas mostram."""
         m = self.meses[self.escolhido if self.sobre is None else self.sobre]
         partes = [f'pagas {self.moeda(m["pago"])}'] if m['pago'] or not m['aberto'] else []
         if m['aberto']:
-            partes.append(f'a pagar {self.moeda(m["aberto"])}')
+            partes.append(('vencidas ' if self.vencido(m) else 'a pagar ') + self.moeda(m['aberto']))
         partes.append(f'compras feitas {self.moeda(m["contratado"])}')
         return self.rotulo(m['mes'], True), '  ·  '.join(partes)
 
@@ -257,8 +263,8 @@ class Historico(tk.Canvas):
         # Legenda à direita, só quando sobra lugar para ela ao lado da leitura.
         legenda = 150 if w - x - self.fonte.measure(numeros) > 170 else 0
         if legenda:
-            for lx, nome, cor in ((w - 150, 'pago', OUTRAS), (w - 84, 'a pagar', misturar(OUTRAS, BG, .55))):
-                self.create_polygon(contorno(lx, 8, lx + 12, 20, 3), fill=cor, outline='')
+            for lx, nome, cor in ((w - 150, 'pago', OUTRAS), (w - 84, 'a pagar', misturar(OUTRAS, BG, .80))):
+                self.create_polygon(contorno(lx, 8, lx + 12, 20, 3), fill=cor, outline=OUTRAS)
                 self.create_text(lx + 18, 14, text=nome, anchor='w', fill=MUTED, font=self.fonte)
         self.create_text(x, 14, text=cortar(numeros, self.fonte, w - x - legenda), anchor='w', fill=MUTED,
                          font=self.fonte, tags='leitura')
@@ -281,13 +287,15 @@ class Historico(tk.Canvas):
             for i, (parte, valor, aberta) in enumerate(blocos):
                 alto = valor * escala * local
                 topo = y - alto
-                cor = misturar(parte['cor'], BG, .55) if aberta else parte['cor']
+                cor = misturar(parte['cor'], BG, .80) if aberta else parte['cor']
                 # Dois pixels de respiro entre blocos, sem sumir com os pequenos.
                 if alto >= 1:
                     self.create_polygon(contorno(cx - barra/2, topo, cx + barra/2, max(topo + 1, y - 2),
                                                  5 if i == len(blocos) - 1 else 2),
-                                        fill=cor, outline='', tags='bloco')
+                                        fill=cor, outline=misturar(misturar(parte['cor'], TEXT, .30), BG, .30) if aberta and alto >= 7 else '', tags='bloco')
                 y = topo
+            if self.vencido(m) and self.entrada >= 1:
+                self.create_oval(cx - 4, y - 14, cx + 4, y - 6, fill=ALERTA, outline='', tags='vencido')
             if not blocos:
                 self.create_line(cx - barra/2, base - 1, cx + barra/2, base - 1, fill=EDGE, width=2)
             self.create_text(cx, base + 17, text=self.rotulo(m['mes'], False), font=self.forte if n == ativo else self.fonte,

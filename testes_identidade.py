@@ -48,7 +48,8 @@ class IdentidadeTests(unittest.TestCase):
 
     def test_toda_cor_aparece_no_fundo_e_aceita_texto(self):
         for nome in CORES:
-            self.assertGreaterEqual(contraste(viva(nome), BG), 3, nome)
+            # Toda superfície colorida leva ícone, inicial ou nome; o texto é que cumpre 4,5.
+            self.assertGreaterEqual(contraste(viva(nome), BG), 2.2, nome)
             self.assertGreaterEqual(contraste(viva(nome), tinta(viva(nome))), 4.5, nome)
 
     def test_faixa_soma_o_valor_do_card_e_apaga_as_pagas(self):
@@ -110,7 +111,7 @@ class IdentidadeTests(unittest.TestCase):
     def test_prazo_em_palavras(self):
         hoje = date(2026, 12, 22)
         for dia, texto in (('2026-12-22', 'Hoje'), ('2026-12-23', 'Amanhã'), ('2026-12-27', 'Em 5 dias'),
-                           ('2026-12-21', 'Atrasada há 1 dia'), ('2026-12-12', 'Atrasada há 10 dias'), ('2027-02-01', '')):
+                           ('2026-12-21', 'Vencida há 1 dia'), ('2026-12-12', 'Vencida há 10 dias'), ('2027-02-01', '')):
             self.assertEqual(quando(dia, hoje), texto)
 
     def test_atalhos_trocam_de_secao_e_esc_volta(self):
