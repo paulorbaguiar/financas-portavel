@@ -957,6 +957,10 @@ def controles_modernos(root, style):
         ('Combobox.padding',{'sticky':'nsew','children':[('Combobox.textarea',{'sticky':'nsew'})]})]})])
     style.configure('Pill.TEntry',padding=(16,5))
     style.configure('Pill.TCombobox',padding=(10,5))
+    # Valor que vem de outro campo: sem seta e em tom suave, para não parecer uma escolha.
+    style.layout('Fixo.Pill.TCombobox',[('Pill.field',{'sticky':'nsew','children':[
+        ('Combobox.padding',{'sticky':'nsew','children':[('Combobox.textarea',{'sticky':'nsew'})]})]})])
+    style.map('Fixo.Pill.TCombobox',foreground=[('disabled',MUTED)])
     style.map('TCombobox',background=[('readonly',BG),('focus',BG),('active',BG)])
     style.configure('ComboboxPopdownFrame',background=INSET,borderwidth=1,relief='flat',
                     bordercolor=EDGE,lightcolor=INSET,darkcolor=INSET)

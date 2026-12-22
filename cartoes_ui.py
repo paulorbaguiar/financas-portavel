@@ -5,6 +5,7 @@ movimento; parado, o carrossel não consome nada. As posições vêm do tempo
 decorrido, então quadros atrasados não deixam a animação mais lenta.
 """
 import fonte
+import sqlite3
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -21,6 +22,7 @@ from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox,
 
 SEM_CARTAO = '#5b5852'
 SOMBRA = '#161615'
+SEM_DIA = 'Sem dia definido'
 
 
 def limitar(valor, minimo=0.0, maximo=1.0):
@@ -740,6 +742,16 @@ class CampoCartao(Frame):
         return '' if identificador is None else str(identificador)
 
 
+def vence_no_dia(cartao):
+    return f'vence dia {cartao["vencimento"]}' if cartao['vencimento'] else 'sem vencimento'
+
+
+def cartao_e_dia(cartoes, identificador):
+    """Nome do cartão e, quando definido, o dia que vale para a compra."""
+    c = next((c for c in cartoes if c['id'] == identificador), None)
+    return 'Sem cartão' if c is None else c['nome'] + (' · ' + vence_no_dia(c) if c['vencimento'] else '')
+
+
 def nome_cartao(cartoes, identificador):
     return next((c['nome'] for c in cartoes if c['id'] == identificador), 'Sem cartão')
 
@@ -761,10 +773,15 @@ def formulario_cartao(app, identificador=None, depois=None):
     movimento = Animacao(previa)
     escala = [1.0]
 
+    grade = Frame(corpo)
+    dia = Combobox(grade, values=[SEM_DIA] + [str(d) for d in range(1, 32)], state='readonly', justify='center',
+                   style='Pill.TCombobox', width=22)
+    dia.set(str(r['vencimento']) if r and r['vencimento'] else SEM_DIA)
+
     def pintar():
         previa.delete('all')
         grupo = dict(tipo='cartao', nome=estado['nome'].strip() or 'Nome do cartão', cor=estado['exibida'],
-                     resumo='Prévia')
+                     resumo=f'Vence dia {dia.get()}' if dia.get().isdigit() else 'Prévia')
         previa.create_oval(70, 212, 310, 232, fill=SOMBRA, outline='')
         desenhar_cartao(previa, 190, 122, 320 * escala[0], grupo)
 
@@ -780,7 +797,6 @@ def formulario_cartao(app, identificador=None, depois=None):
             pintar()
         movimento.iniciar(quadro, .32)
 
-    grade = Frame(corpo)
     grade.pack(fill='x')
     grade.columnconfigure(0, minsize=210)
     grade.columnconfigure(1, weight=1)
@@ -793,9 +809,17 @@ def formulario_cartao(app, identificador=None, depois=None):
         estado['nome'] = campo.get()[:40]
         pintar()
     campo.bind('<KeyRelease>', digitou)
-    texto(grade, 'Cor', size=12, bold=True).grid(row=1, column=0, sticky='nw', padx=(0, 20), pady=(18, 10))
+    texto(grade, 'Dia do vencimento', size=12, bold=True).grid(row=1, column=0, sticky='nw', padx=(0, 20), pady=(16, 10))
+    vencimento = Frame(grade)
+    vencimento.grid(row=1, column=1, sticky='ew', pady=10)
+    dia.pack(in_=vencimento, fill='x')
+    dia.lift()
+    dia.bind('<<ComboboxSelected>>', lambda e: pintar(), add='+')
+    texto(vencimento, 'Vale para as parcelas em aberto de todas as compras deste cartão.', size=9, muted=True,
+          wraplength=300, justify='center').pack(anchor='center', pady=(4, 0))
+    texto(grade, 'Cor', size=12, bold=True).grid(row=2, column=0, sticky='nw', padx=(0, 20), pady=(18, 10))
     paleta = Frame(grade)
-    paleta.grid(row=1, column=1, sticky='w', pady=10)
+    paleta.grid(row=2, column=1, sticky='w', pady=10)
     amostras = {}
     for i, nome in enumerate(CORES_CARTAO):
         amostra = Amostra(paleta, nome, trocar_cor)
@@ -804,9 +828,12 @@ def formulario_cartao(app, identificador=None, depois=None):
         amostra.desenhar(nome == estado['cor'])
 
     def salvar():
+        escolhido = dia.get() if dia.get().isdigit() else ''
         try:
-            novo = banco.salvar(campo.get(), estado['cor'], identificador)
-        except ValueError as erro:
+            if r and not confirmar_vencimento(app, banco.impacto(identificador, escolhido), escolhido):
+                return
+            novo = banco.salvar(campo.get(), estado['cor'], identificador, vencimento=escolhido)
+        except (ValueError, sqlite3.Error, OSError) as erro:
             app.erro('Confira o cartão', erro)
             return
         app.fechar_popup()
@@ -836,6 +863,23 @@ def formulario_cartao(app, identificador=None, depois=None):
     pintar()
     campo.focus_set()
     campo.select_range(0, 'end')
+
+
+def confirmar_vencimento(app, impacto, dia):
+    """Mudar o dia mexe em compras já cadastradas: mostra o tamanho disso e guarda uma cópia antes."""
+    if not impacto['parcelas']:
+        return True
+    from avisos import messagebox
+    n, compras, vencidas = impacto['parcelas'], impacto['compras'], impacto['vencidas']
+    aviso = (f'{n} parcela{"s" if n > 1 else ""} em aberto de {compras} compra{"s" if compras > 1 else ""} '
+             f'{"passam" if n > 1 else "passa"} para o dia {dia}. As já pagas não mudam.')
+    if vencidas:
+        aviso += (f'\n{vencidas} dela{"s" if vencidas > 1 else ""} {"ficam" if vencidas > 1 else "fica"} '
+                  f'vencida{"s" if vencidas > 1 else ""}, porque o dia {dia} já passou.')
+    if not messagebox.askyesno('Mudar vencimento', aviso, parent=app.popup):
+        return False
+    app.copia_de_seguranca('antes-vencimento')
+    return True
 
 
 class Amostra(tk.Canvas):
@@ -882,6 +926,7 @@ def gerenciar_cartoes(app, depois=None):
         textos = Frame(linha)
         textos.pack(side='left', fill='x', expand=True)
         texto(textos, c['nome'], size=14, bold=True).pack(anchor='w')
+        texto(textos, vence_no_dia(c).capitalize(), muted=not c['vencimento']).pack(anchor='w')
         compras, assinaturas = banco.uso(c['id'])
         texto(textos, f'{compras} compra{"s" if compras != 1 else ""} · '
                       f'{assinaturas} assinatura{"s" if assinaturas != 1 else ""} · {c["cor"]}',

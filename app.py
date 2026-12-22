@@ -26,8 +26,8 @@ from icones_compras import CampoIcone, nome_icone
 from acentos import CampoCor, sugerir, viva
 from identidade_ui import Historico, inicial
 from editorial_ui import Abre, Lista, destaque, detalhes_em_lista, proxima_parcela
-from cartoes import CORES_CARTAO
-from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
+from cartoes import CORES_CARTAO, fatura_sugerida, primeira_fatura
+from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, cartao_e_dia, formulario_cartao, gerenciar_cartoes, vence_no_dia
 from material_ui import BG, aplicar, texto, tintas, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
 from abertura import Abertura, Marca
 from avisos_rapidos import AvisoRapido
@@ -945,11 +945,11 @@ class Aplicativo:
         aviso,self.aviso=getattr(self,'aviso',None),None
         if aviso is not None and aviso.winfo_exists(): aviso.destroy()
 
-    def copia_de_seguranca(self):
+    def copia_de_seguranca(self,motivo='antes-pagamento'):
         caminho=self.banco.conexao.execute('PRAGMA database_list').fetchone()[2]
         if caminho:
             pasta=Path(caminho).parent/'backups';pasta.mkdir(exist_ok=True)
-            with closing(sqlite3.connect(pasta/f'antes-pagamento-{time.time_ns()}.sqlite3')) as copia:
+            with closing(sqlite3.connect(pasta/f'{motivo}-{time.time_ns()}.sqlite3')) as copia:
                 self.banco.conexao.backup(copia)
 
     def atualizar_mes(self):
@@ -1033,24 +1033,31 @@ class Aplicativo:
         c=next((c for c in self.banco.listar() if c['id']==identificador),None)
         self.editando_compra=identificador
         def rascunho():
-            if identificador is None: self.rascunho={k:e.get() for k,e in self.campos.items()}
+            if identificador is None:
+                self.rascunho={k:e.get() for k,e in self.campos.items()}
+                # A data sugerida não é escolha: ao reabrir, volta a ser sugerida.
+                if not self.vencimento_escolhido: self.rascunho['primeiro_vencimento']=''
         form=self.criar_popup('Editar compra' if c else 'Nova compra',rascunho)
         for botao in self.popup.footer.winfo_children(): botao.destroy()
         valores=dict(descricao=c['descricao'],data_compra=self.data(c['data_compra']),valor_base=valor_editavel(c['valor_base']),valor_total=valor_editavel(c['valor_total']),quantidade=str(c['quantidade']),primeiro_vencimento=self.data(c['primeiro_vencimento']),accent=c['accent']) if c else self.rascunho
         valores={**valores,'icone':c['icone'] if c else valores.get('icone',''),
             'cartao':c['cartao_id'] if c else valores.get('cartao','')}
-        if c is None and not valores.get('primeiro_vencimento'):
+        self.vencimento_escolhido=bool(valores.get('primeiro_vencimento'))
+        if not self.vencimento_escolhido:
             valores={**valores,'primeiro_vencimento':date.today().strftime('%d/%m/%Y')}
         grid=Frame(form);grid.pack(fill='x')
         grid.columnconfigure(0,minsize=210)
         grid.columnconfigure(1,weight=1)
         self.campos={}
-        specs=[('descricao','Descrição'),('data_compra','Data da compra'),('valor_base','Valor sem juros (R$)'),('valor_total','Valor com juros (R$)'),('primeiro_vencimento','Primeiro vencimento'),('quantidade','Parcelas')]
+        specs=[('descricao','Descrição'),('data_compra','Data da compra'),('valor_base','Valor sem juros (R$)'),('valor_total','Valor com juros (R$)'),('quantidade','Parcelas'),('cartao','Cartão (opcional)'),('primeiro_vencimento','Primeiro vencimento')]
         for i,(key,title) in enumerate(specs):
             texto(grid,title,size=12,bold=True).grid(row=i,column=0,sticky='nw',padx=(0,20),pady=(21,10))
             area=Frame(grid);area.grid(row=i,column=1,sticky='ew',pady=10)
             if key in ('data_compra','primeiro_vencimento'):
                 campo=SeletorData(area,valores[key],estilo='Pill.TCombobox')
+                campo.pack(fill='x')
+            elif key=='cartao':
+                campo=CampoCartao(area,self.banco.cartoes.listar(),valores.get('cartao'))
                 campo.pack(fill='x')
             else:
                 campo=ttk.Entry(area,justify='center',style='Pill.TEntry',width=8 if key=='quantidade' else 22)
@@ -1058,20 +1065,43 @@ class Aplicativo:
                 if key=='quantidade': campo.pack(anchor='w',ipadx=8)
                 else: campo.pack(fill='x')
             self.campos[key]=campo
-        texto(grid,'Ícone',size=12,bold=True).grid(row=6,column=0,sticky='w',padx=(0,20),pady=10)
+        self.nota_vencimento=texto(area,'',size=9,muted=True,wraplength=300,justify='center')
+        self.vencimento_do_cartao(ajustar=c is None)
+        for campo in (self.campos['data_compra'],self.campos['primeiro_vencimento']):
+            for seletor in (campo.dia,campo.mes,campo.ano):
+                seletor.bind('<<ComboboxSelected>>',lambda e,escolha=campo is self.campos['primeiro_vencimento']:self.vencimento_do_cartao(escolha),add='+')
+        self.campos['cartao'].combo.bind('<<ComboboxSelected>>',lambda e:self.vencimento_do_cartao(),add='+')
+        texto(grid,'Ícone',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['icone']=CampoIcone(grid,valores['icone'])
-        self.campos['icone'].grid(row=6,column=1,sticky='w',pady=10)
+        self.campos['icone'].grid(row=7,column=1,sticky='w',pady=10)
         self.ajuda_formulario('Sem juros? Deixe o total com juros vazio.\nOs valores usam o formato 1.500,50.\nParcelas pagas são preservadas; alterações de valores ou prazo recalculam as pendentes.\nEscolha um ícone da biblioteca Phosphor. A coleção está disponível sem internet.')
-        texto(grid,'Cor',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
+        texto(grid,'Cor',size=12,bold=True).grid(row=8,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['accent']=CampoCor(grid,valores.get('accent') or self.cor_nova())
-        self.campos['accent'].grid(row=7,column=1,sticky='ew',pady=10)
+        self.campos['accent'].grid(row=8,column=1,sticky='ew',pady=10)
         self.campos['accent'].ao_mudar(self.campos['icone'].pintar)
-        texto(grid,'Cartão (opcional)',size=12,bold=True).grid(row=8,column=0,sticky='w',padx=(0,20),pady=10)
-        self.campos['cartao']=CampoCartao(grid,self.banco.cartoes.listar(),valores.get('cartao'))
-        self.campos['cartao'].grid(row=8,column=1,sticky='ew',pady=10)
         if c: texto(form,'Alterar valores ou prazo recalcula apenas as parcelas pendentes.',muted=True,wraplength=680,justify='center').pack(anchor='center',pady=10)
         Button(self.popup.footer,'Salvar compra' if c else 'Cadastrar compra',self.salvar,icon='check',primary=True).pack(anchor='center')
         self.campos['descricao'].focus_set()
+
+    def vencimento_do_cartao(self,escolha=False,ajustar=True):
+        """O dia vem do cartão; a pessoa escolhe só o mês da primeira parcela."""
+        self.vencimento_escolhido|=escolha
+        campo=self.campos['primeiro_vencimento']
+        cartao=next((k for k in self.banco.cartoes.listar() if str(k['id'])==self.campos['cartao'].get()),None)
+        dia=cartao and cartao['vencimento']
+        campo.dia.configure(state='disabled' if dia else 'readonly',style='Fixo.Pill.TCombobox' if dia else 'Pill.TCombobox')
+        if not dia:
+            self.nota_vencimento.pack_forget();return
+        self.nota_vencimento.configure(text=f'{cartao["nome"]} {vence_no_dia(cartao)}. Escolha só o mês da primeira parcela.')
+        self.nota_vencimento.pack(anchor='center',pady=(4,0))
+        # Com a primeira parcela paga, a data dela é histórico: não se mexe aqui.
+        paga=self.editando_compra is not None and any(p['numero']==1 and p['data_pagamento'] for p in self.banco.parcelas(self.editando_compra))
+        if paga or not ajustar: return
+        try:
+            compra=ler_data(self.campos['data_compra'].get())
+            primeiro=primeira_fatura(compra,ler_data(campo.get()),dia) if self.vencimento_escolhido else fatura_sugerida(compra,dia)
+        except ValueError: return
+        campo.insert(0,primeiro.strftime('%d/%m/%Y'))
 
     def salvar(self):
         try: self.banco.salvar({k:e.get() for k,e in self.campos.items()},self.editando_compra)
@@ -1098,7 +1128,7 @@ class Aplicativo:
             quando(p['vencimento']) if r['vencidas'] else ' · '.join(filter(None,('Vence '+self.data(p['vencimento']),quando(p['vencimento']).lower()))),
             moeda(p['valor']),bool(r['vencidas']),lambda:self.formulario_pagamento(p['id']),lambda:self.parcela(p['id']))
         detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos'])),
-            ('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id']))])
+            ('Cartão',cartao_e_dia(self.banco.cartoes.listar(),c['cartao_id']))])
         box=self.painel()
         texto(box,'Parcelas',size=17,bold=True).pack(anchor='w',pady=(8,4))
         self.lista_parcelas=TabelaParcelas(box,self.banco.parcelas(identificador),c['cancelada'],self.parcela,pagar=self.formulario_pagamento)
@@ -1113,7 +1143,7 @@ class Aplicativo:
             ('Valor sem juros',moeda(c['valor_base'])),('Total contratado',moeda(c['valor_total'])),
             ('Parcelas',f'{c["quantidade"]} no total · {r["quitadas"]} quitadas · {r["faltam"]} restantes')]
         dados.append(('Ícone',nome_icone(c['icone'])))
-        dados.append(('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id'])))
+        dados.append(('Cartão',cartao_e_dia(self.banco.cartoes.listar(),c['cartao_id'])))
         if c['cancelada']: dados.append(('Reembolso registrado',moeda(c['reembolso'])))
         self.informacoes('Sobre a compra',dados,
             'Os juros pagos são uma estimativa proporcional. Descontos reduzem primeiro os juros da parcela.',c['descricao'])
@@ -1155,7 +1185,10 @@ class Aplicativo:
             Button(box,'Desfazer pagamento',self.desfazer).pack(anchor='center')
         else:
             Button(box,'Registrar pagamento',self.formulario_pagamento,primary=True).pack(side='left',padx=5)
-            IconButton(box,'Alterar vencimento',self.formulario_vencimento,'calendar').pack(side='left',padx=5)
+            if not p['dia_cartao']:
+                IconButton(box,'Alterar vencimento',self.formulario_vencimento,'calendar').pack(side='left',padx=5)
+        if p['dia_cartao'] and not p['data_pagamento']:
+            texto(self.page,f'O dia {p["dia_cartao"]} vem do cartão {p["cartao"]}.',muted=True).pack(anchor='center',pady=(0,12))
 
     def sobre_parcela(self,identificador):
         p=self.banco.parcela(identificador)
