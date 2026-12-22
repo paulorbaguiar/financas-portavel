@@ -100,9 +100,9 @@ class IdentidadeTests(unittest.TestCase):
     def test_janela_estreita_esconde_secundarias_e_devolve(self):
         self.app.home(); esperar_movimento(self.root)
         linha = self.app.lista.itens[self.maior]
-        for largura, visiveis in ((1200, {0, 4, 5}), (800, {0, 5}), (680, {0}), (1200, {0, 4, 5})):
+        for largura, visiveis in ((1200, {1, 4, 5}), (800, {1, 5}), (680, {1}), (1200, {1, 4, 5})):
             self.root.geometry(f'{largura}x700'); self.root.update(); esperar_movimento(self.root)
-            self.assertEqual({c for c in (0, 4, 5) if linha.grid_slaves(row=0, column=c)}, visiveis)
+            self.assertEqual({c for c in (1, 4, 5) if linha.grid_slaves(row=0, column=c)}, visiveis)
             self.assertLessEqual(linha.abrir.winfo_rootx()+linha.abrir.winfo_width(),
                                  self.root.winfo_rootx()+self.root.winfo_width())
             self.assertGreater(linha.grid_slaves(row=0, column=2)[0].winfo_width(), 120)

@@ -25,16 +25,22 @@ class DesignSistemaTests(unittest.TestCase):
         self.app.fechar()
 
     def test_menu_fixo_indica_secao_e_preserva_dados_ao_navegar(self):
-        from material_ui import PINK, TEXT
+        from material_ui import BG, tintas
+        from movimento import esperar_movimento
+        self.root.movimento_reduzido=True
         antes=list(self.banco.conexao.iterdump())
         for abrir,secao in [(self.app.home,'home'),
                 (lambda:self.app.compra(self.compra),'home'),
                 (self.app.abrir_assinaturas,'assinaturas'),
                 (lambda:self.app.tela_assinaturas.detalhes(self.assinatura),'assinaturas'),
                 (self.app.inicio,'inicio'),(self.app.home,'home')]:
-            abrir();self.root.update()
-            self.assertEqual(self.app.nav_buttons[secao].custom_fill,PINK)
-            self.assertEqual(self.app.nav_buttons[secao].ink,TEXT)
+            abrir();esperar_movimento(self.root)
+            # Num detalhe, o menu fica na mesma cor da página.
+            cor=self.app.pagina.cor
+            self.assertEqual(cor==BG,not isinstance(self.app.chave_tela,tuple))
+            self.assertEqual(self.app.sidebar.surface_color,cor)
+            self.assertEqual(self.app.nav_buttons[secao].custom_fill,self.app.cor_selecao(cor))
+            self.assertEqual({b.ink for b in self.app.nav_buttons.values()},{tintas(cor).texto})
             topo=self.app.sidebar.winfo_rooty()
             self.app.canvas.yview_moveto(0.8);self.root.update()
             self.assertEqual(self.app.sidebar.winfo_rooty(),topo)

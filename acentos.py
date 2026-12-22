@@ -53,10 +53,19 @@ def cor_de_card(nome):
     return CORES.get(nome, CORES['Branco']) if nome in EDITORIAIS else viva(nome)
 
 
-def tinta(cor):
+def luminancia(cor):
     valores = [int(cor[i:i+2],16)/255 for i in (1,3,5)]
-    lum = sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*peso
-              for v,peso in zip(valores,(.2126,.7152,.0722)))
+    return sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*peso
+               for v,peso in zip(valores,(.2126,.7152,.0722)))
+
+
+def contraste(a, b):
+    menor,maior = sorted((luminancia(a),luminancia(b)))
+    return (maior+.05)/(menor+.05)
+
+
+def tinta(cor):
+    lum = luminancia(cor)
     if (lum+.05)/.06 >= 4.5:
         return '#191916'
     return '#ffffff' if 1.05/(lum+.05) >= 4.5 else '#000000'

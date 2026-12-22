@@ -75,10 +75,10 @@ def desenhar_parcelinhas(canvas, x, y, largura, altura, pagas, total, cor, apaga
 class Parcelinhas(tk.Canvas):
     ALTURA = 5
 
-    def __init__(self, parent, chave, pagas, total, cor, bg):
+    def __init__(self, parent, chave, pagas, total, cor, bg, apagada=None):
         super().__init__(parent, width=1, height=self.ALTURA + 2, bg=bg, bd=0, highlightthickness=0)
         self.total, self.pagas, self.cor = total, pagas, cor
-        self.apagada = misturar(bg, TEXT, .17)
+        self.apagada = apagada or misturar(bg, TEXT, .17)
         anterior = lembrar(self, ('parcelinhas', chave), pagas)
         self.origem = 0 if anterior is None else min(anterior, total)
         self.exibidas = float(pagas)

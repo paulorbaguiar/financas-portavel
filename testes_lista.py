@@ -3,7 +3,6 @@ import unittest
 from app import Aplicativo, tk
 from modelo import Banco
 from acentos import PASTEIS, CORES, tons, tinta, viva
-from icones_compras import foto
 
 
 class CartasTests(unittest.TestCase):
@@ -36,7 +35,7 @@ class CartasTests(unittest.TestCase):
         self.assertIn('R$ 66,66',linha.grid_slaves(row=0,column=5)[0].cget('text'))
         self.assertEqual('R$ 33,33',linha.grid_slaves(row=0,column=3)[0].cget('text'))
         self.assertEqual('R$ 100,00',linha.grid_slaves(row=0,column=4)[0].cget('text'))
-        self.assertEqual('10/03/2026',linha.grid_slaves(row=0,column=0)[0].cget('text'))
+        self.assertEqual('10/03/2026',linha.grid_slaves(row=0,column=1)[0].cget('text'))
 
     def test_cor_editada_so_grava_ao_salvar_e_aparece_no_card(self):
         antes=list(self.banco.conexao.iterdump())
@@ -49,12 +48,12 @@ class CartasTests(unittest.TestCase):
         self.app.salvar();self.app.home();self.root.update()
         self.assertEqual(self.banco.listar()[0]['accent'],'Lilás')
         linha=self.app.lista.itens[self.id]
-        marca=linha.grid_slaves(row=0,column=1)[0]
-        # Ícone num círculo da cor da compra, como no modo cartão.
-        circulo=marca.find_withtag('all')[0]
-        self.assertEqual(marca.itemcget(circulo,'fill'),viva('Lilás'))
-        self.assertEqual(str(marca.imagem),str(foto(linha,'shirt',23,tinta(viva('Lilás')))))
-        self.assertEqual(marca.cget('bg'),linha.cget('bg'))
+        # A linha inteira na cor da compra, com o ícone grande saindo pela borda.
+        self.assertEqual(linha.cor_cartao,viva('Lilás'))
+        self.assertEqual(linha.tela_cartao.itemcget('cartao','fill'),viva('Lilás'))
+        x0,y0,x1,y1=linha.tela_cartao.bbox('arte')
+        self.assertLess(x0,0);self.assertGreater(y1,linha.tela_cartao.winfo_height())
+        self.assertLessEqual(x1,linha.grid_slaves(row=0,column=1)[0].winfo_x()+14)
 
     def test_linhas_sao_cartas_separadas_com_cantos_arredondados(self):
         self.app.home();self.root.update()

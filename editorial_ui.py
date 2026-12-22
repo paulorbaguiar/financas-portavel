@@ -1,16 +1,21 @@
 """Resumo editorial e linhas de consulta compartilhados entre as três seções."""
 import fonte
+import math
 import time
 import tkinter as tk
+import tkinter.font as tkfont
+from io import BytesIO
+from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageTk
 from acentos import tinta, viva
 from icones_compras import foto_grande, validar_icone
-from identidade_ui import Bolha, Faixa, Parcelinhas, desenhar_parcelinhas
-from material_ui import BG, TEXT, MUTED, EDGE, contorno, Frame, Button, IconButton, Animacao, texto, fundo
-from movimento import na_janela, palco, surgir_texto, tween, ENTRADA, PADRAO, quartica
+from identidade_ui import Bolha, Faixa, Parcelinhas, cortar, desenhar_parcelinhas
+from material_ui import BG, TEXT, MUTED, EDGE, INSET, contorno, Frame, Button, IconButton, Animacao, texto, fundo, tintas
+from movimento import na_janela, palco, reduzido, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
 ROW_HOVER = '#2d2c29'
-CARTAO = '#2e2d2b'
 ALERTA = '#edba99'
+ARTE_LADO = 92
+ARTE_GIRO = -14
 
 
 def misturar(cor, destino, proporcao):
@@ -84,17 +89,22 @@ def detalhes_em_lista(parent, pares):
         a.pack(side='left')
         b = texto(linha, valor, size=12)
         b.pack(side='right')
-        divisor = tk.Frame(parent, height=1, bg=EDGE)
+        divisor = tk.Frame(parent, height=1, bg=tintas(fundo(parent)).borda)
         divisor.pack(fill='x')
         entrada_de_linha(linha, (a, b), (), indice, divisor=divisor)
 
 
-def cor_de_cartao(accent=None):
-    """Superfície do cartão: um cinza um pouco acima do fundo, com um tom da cor da compra."""
-    return CARTAO if not accent else misturar(CARTAO, accent, .13)
+def arte_da_linha(tela, w, h, cor, icone, letra):
+    """O ícone da compra (ou a inicial do serviço) grande e inclinado, saindo pela borda da carta."""
+    tom = misturar(cor, tintas(cor).texto, .72)
+    if letra:
+        tela.create_text(44, h/2 + 4, text=letra, fill=tom, angle=ARTE_GIRO % 360,
+                         font=(fonte.SERIFA, -96), tags='arte')
+    else:
+        tela.create_image(42, h/2 + 7, image=foto_grande(tela, icone, ARTE_LADO, tom, giro=ARTE_GIRO), tags='arte')
 
 
-def cartao_de_linha(linha, cor, raio=18):
+def cartao_de_linha(linha, cor, raio=18, arte=None):
     """Transforma um tk.Frame numa carta: um canvas por baixo dos filhos (via place,
     sem mexer no grid/pack deles) desenha o retângulo arredondado. Devolve
     `linha.pintar(cor)`, que troca o fundo da carta e de tudo que está nela."""
@@ -118,6 +128,9 @@ def cartao_de_linha(linha, cor, raio=18):
         if w > 2 and h > 2:
             tela.create_polygon(contorno(0, 0, w, h, raio),
                                 fill=linha.cor_fundo, outline='', tags='cartao')
+            if arte:
+                arte(tela, w, h)
+                cantos(tela, w, h, fora, raio)
     tela.bind('<Configure>', desenhar)
 
     def pintar(nova):
@@ -174,10 +187,11 @@ def entrada_de_linha(linha, textos, botoes, indice, divisor=None, passo=0.032):
 def riscar(divisor, atraso):
     """O divisor acende do fundo até a cor da linha (só cor: nada se reorganiza)."""
     cor = str(divisor.cget('bg'))
-    divisor.configure(bg=BG)
+    base = fundo(divisor.master)
+    divisor.configure(bg=base)
 
     def quadro(t):
-        divisor.configure(bg=misturar(BG, cor, t) if t < 1 else cor)
+        divisor.configure(bg=misturar(base, cor, t) if t < 1 else cor)
     tween(divisor, 0.5, quadro, PADRAO, atraso=atraso, imediato=False)
 
 
@@ -203,32 +217,142 @@ def ondas_do_canto(box, w, h, cor, mistura, e):
                        extent=extensao, style='arc', outline=cor_arco)
 
 
-def marca_dagua(box, w, h, cor, ink, icone, e):
-    """O ícone da compra grande e inclinado no canto, cortado pela borda.
-    Na entrada ele sobe um pouco e acende."""
-    local = quartica(max(0.0, min(1.0, e * 1.6)))
-    tom = round(local * 8) / 8  # Poucos tons para não encher o cache.
-    if tom <= 0:
-        return
-    imagem = foto_grande(box, icone, 236, misturar(cor, ink, .17 * tom), giro=-14)
-    box.create_image(w - 140, h - 30 + 36 * (1 - local), image=imagem, tags='icone')
+def bitmap_sombra(largura, altura, cor):
+    """Sombra no chão, elíptica e difusa."""
+    folga = altura
+    alpha = Image.new('L', (largura + 2*folga, altura + 2*folga))
+    ImageDraw.Draw(alpha).ellipse((folga, folga, folga + largura, folga + altura), fill=70)
+    imagem = Image.new('RGBA', alpha.size, cor)
+    imagem.putalpha(alpha.filter(ImageFilter.GaussianBlur(altura * .45)))
+    return imagem
 
 
-def destaque(parent, rotulo, valor, contexto='', cor='#373633', parcelas=None, icone=None, composicao=()):
-    """Cartão de resumo na cor da compra.
+def bitmap_logo(dados, lado):
+    """A imagem do serviço numa placa neutra de cantos redondos; None se não abrir."""
+    k = 2
+    placa = Image.new('RGBA', (lado*k, lado*k))
+    ImageDraw.Draw(placa).rounded_rectangle((0, 0, lado*k - 1, lado*k - 1), 34*k, fill=INSET)
+    try:
+        with Image.open(BytesIO(dados)) as original:
+            logo = ImageOps.contain(original.convert('RGBA'), (lado*k - 40*k, lado*k - 40*k), Image.Resampling.LANCZOS)
+    except (OSError, ValueError):
+        return None
+    placa.alpha_composite(logo, ((placa.width - logo.width)//2, (placa.height - logo.height)//2))
+    return placa.resize((lado, lado), Image.Resampling.LANCZOS)
 
-    `icone`: a decoração é o ícone da compra em marca d'água.
-    `parcelas=(pagas, total)`: um traço por parcela no pé do cartão.
+
+class Abre(tk.Canvas):
+    """Abertura da tela de uma compra, parcela ou assinatura, direto na cor da página:
+    o ícone grande flutua ao lado do nome e do valor."""
+    BALANCO = 7       # pontos que o ícone sobe e desce
+    CICLOS = 3        # voltas até ele repousar; passar o mouse recomeça
+
+    def __init__(self, parent, nome, rotulo, valor, contexto='', icone='', letra='', imagem=None, parcelas=None):
+        self.cor = str(fundo(parent))
+        super().__init__(parent, bg=self.cor, bd=0, highlightthickness=0, height=1)
+        self.tom = tintas(self.cor)
+        self.nome, self.rotulo, self.contexto, self.parcelas, self.letra = nome, rotulo, contexto, parcelas, letra
+        self.dados = imagem
+        try:
+            self.icone = validar_icone(icone) or 'package'
+        except ValueError:
+            self.icone = 'package'
+        self.valor_final = self.valor_exibido = valor
+        self.entrada = 1.0 if reduzido(self) else 0.0
+        self.altura_arte = 0.0
+        self.flutuando = None
+        self.barra = None  # Medida no primeiro desenho.
+        self.pack(fill='x', pady=(0, 14))
+        contar_valor(self, rotulo, valor)
+        self.bind('<Configure>', self.desenhar)
+        self.bind('<Enter>', lambda e: self.flutuar(), add='+')
+        palco(self).entrar(self, self.entrar)
+
+    def desenhar(self, event=None):
+        w = self.winfo_width()
+        if w < 2:
+            return
+        self.delete('all')
+        lado = 200 if w >= 820 else 150
+        x = lado + 62
+        livre = max(80, w - x - 12)
+        for tamanho in (32, 27, 22):
+            letra = tkfont.Font(self, family=fonte.SERIFA, size=tamanho)
+            if letra.measure(self.nome) <= livre:
+                break
+        nome = cortar(self.nome, letra, livre * 1.8)
+        # Nome longo ganha uma segunda linha e empurra o resto.
+        extra = letra.metrics('linespace') if letra.measure(nome) > livre else 0
+        h = (248 if self.parcelas else 226) + extra
+        if int(self.cget('height')) != h:
+            self.configure(height=h)
+        cx, cy = lado/2 + 22, h/2 - 12
+        self.fotos = [ImageTk.PhotoImage(bitmap_sombra(round(lado*.62), 16, '#000000'), master=self)]
+        self.create_image(cx, cy + lado*.5 + 12, image=self.fotos[0], tags='sombra')
+        placa = bitmap_logo(self.dados, round(lado*.8)) if self.dados else None
+        if placa:
+            self.fotos.append(ImageTk.PhotoImage(placa, master=self))
+            self.create_image(cx, cy, image=self.fotos[1], tags='icone')
+        elif self.letra:
+            self.create_text(cx, cy, text=self.letra, fill=self.tom.texto, angle=ARTE_GIRO % 360,
+                             font=(fonte.SERIFA, -lado), tags='icone')
+        else:
+            self.create_image(cx, cy, image=foto_grande(self, self.icone, lado, self.tom.texto, giro=ARTE_GIRO), tags='icone')
+        self.altura_arte = 0.0
+        self.create_text(x, 40 + extra/2, text=nome, width=livre, anchor='w', font=letra, tags=('texto', 'nome'))
+        topo = 40 + extra
+        self.create_text(x + 1, topo + 43, text=self.rotulo, anchor='w', font=(fonte.FAMILIA, 13), tags='suave')
+        self.create_text(x - 1, topo + 84, text=self.valor_exibido, anchor='w', font=(fonte.SERIFA, 42), tags=('texto', 'valor'))
+        if self.contexto:
+            medida = tkfont.Font(self, family=fonte.FAMILIA, size=12)
+            self.create_text(x + 1, topo + 128, text=cortar(self.contexto, medida, livre), anchor='w', font=medida, tags='suave')
+        self.barra = (x, topo + 152, min(livre, 520))
+        self.acender()
+
+    def acender(self):
+        e = self.entrada
+        self.itemconfigure('texto', fill=misturar(self.cor, self.tom.texto, min(1.0, e * 2.2)))
+        self.itemconfigure('suave', fill=misturar(self.cor, self.tom.suave, max(0.0, min(1.0, e * 2.2 - .35))))
+        if self.parcelas and self.barra:
+            pagas, total = self.parcelas
+            self.delete('parcelinhas')
+            x, y, largura = self.barra
+            desenhar_parcelinhas(self, x, y, largura, 7, pagas * quartica(max(0.0, min(1.0, e * 1.4 - .2))), total,
+                                 self.tom.texto, self.tom.borda)
+
+    def erguer(self, altura):
+        """Move o ícone; a sombra fica no chão."""
+        if self.find_withtag('icone'):
+            self.move('icone', 0, self.altura_arte - altura)
+            self.altura_arte = altura
+
+    def entrar(self, atraso, ordem=0):
+        def aplicar(t):
+            self.entrada = t
+            self.acender()
+            self.erguer(-34 * (1 - quartica(min(1.0, t * 1.5))))
+        if atraso is None:
+            aplicar(1.0)
+            return
+        tween(self, 0.9, aplicar, lambda t: t, atraso=atraso, ao_fim=self.flutuar)
+
+    def flutuar(self):
+        if self.flutuando or self.entrada < 1 or reduzido(self):
+            return
+        def quadro(t):
+            # A amplitude nasce e morre em zero: sem tranco ao começar nem ao repousar.
+            self.erguer(self.BALANCO * math.sin(math.pi * t) ** .6 * math.sin(2 * math.pi * self.CICLOS * t))
+        def fim():
+            self.flutuando = None
+        self.flutuando = tween(self, 3.2 * self.CICLOS, quadro, lambda t: t, ao_fim=fim)
+
+
+def destaque(parent, rotulo, valor, contexto='', cor='#373633', composicao=()):
+    """Cartão de resumo das telas que somam várias compras.
+
     `composicao`: de que compras o valor é feito, numa faixa (ver identidade_ui.Faixa)."""
     ink = TEXT if tinta(cor) == '#ffffff' else tinta(cor)
-    if icone is not None:
-        try:
-            icone = validar_icone(icone) or 'package'
-        except ValueError:
-            icone = None  # Ícone desconhecido: fica a decoração padrão.
-    altura = 100 if not contexto and not parcelas else 146
-    if parcelas:
-        altura += 12
+    altura = 100 if not contexto else 146
     box = tk.Canvas(parent, bg=BG, bd=0, highlightthickness=0)
     box.legenda = contexto
 
@@ -245,7 +369,6 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', parcelas=None, i
     box.pack(fill='x', pady=(2, 16))
     box.valor_final = valor
     box.valor_exibido = valor
-    box.icone = icone
     box.entrada = 0.0 if not getattr(box._root(), 'movimento_reduzido', False) else 1.0
     box.tamanho = None
     contar_valor(box, rotulo, valor)
@@ -260,10 +383,7 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', parcelas=None, i
         box.delete('all')
         box.create_polygon(contorno(0, 0, w, h, 22), fill=cor, outline='')
         mistura = misturar(cor, ink, .18)
-        if icone:
-            marca_dagua(box, w, h, cor, ink, icone, e)
-        else:
-            ondas_do_canto(box, w, h, cor, mistura, e)
+        ondas_do_canto(box, w, h, cor, mistura, e)
         cantos(box, w, h)
         texto_cor = misturar(cor, ink, min(1.0, e * 2.2))
         box.create_text(24, 25, text=rotulo, fill=texto_cor, anchor='w', font=(fonte.FAMILIA, 13))
@@ -271,10 +391,6 @@ def destaque(parent, rotulo, valor, contexto='', cor='#373633', parcelas=None, i
         if contexto:
             box.create_text(24, 108, text=box.legenda, fill=misturar(cor, ink, max(0.0, min(1.0, e * 2.2 - .35))),
                             anchor='w', font=(fonte.FAMILIA, 12), tags='legenda')
-        if parcelas:
-            pagas, total = parcelas
-            avanco = quartica(max(0.0, min(1.0, e * 1.4 - .2)))
-            desenhar_parcelinhas(box, 24, 131, min(w - 48, 520), 7, pagas * avanco, total, ink, misturar(cor, ink, .24))
         if faixa:
             faixa.desenhar(16, h - Faixa.ALTURA - 16, w - 32, cor, e)
     box.bind('<Configure>', desenhar)
@@ -302,6 +418,7 @@ class Lista(Frame):
         self.itens = {}
         self.compras = compras
         self.cartas = cartas
+        self.coluna_data = 1 if cartas else 0
         self.nivel = 0
         self.cabecalho = None
         self.pack(fill='x')
@@ -309,7 +426,8 @@ class Lista(Frame):
 
     # Larguras em que cada coluna secundária sai da linha para o nome respirar.
     # (largura mínima, coluna): total, saldo e, por último, a data.
-    CORTES = ((860, 4), (720, 5), (600, 0))
+    # A data é a coluna 0 na tabela e a 1 nas cartas, onde a 0 é a arte.
+    CORTES = ((900, 4), (720, 5), (600, 'data'))
 
     def adaptar(self, event):
         """Janela estreita: esconde as colunas secundárias; o detalhe continua a um clique."""
@@ -321,16 +439,17 @@ class Lista(Frame):
                     self.ajustar_colunas(linha)
 
     def ajustar_colunas(self, linha):
-        fora = {coluna for _, coluna in self.CORTES[:self.nivel]}
+        data = self.coluna_data
+        fora = {data if coluna == 'data' else coluna for _, coluna in self.CORTES[:self.nivel]}
         if not self.compras:
-            fora &= {0}  # Só a lista de compras tem total e saldo.
+            fora &= {data}  # Só a lista de compras tem total e saldo.
         colunas = getattr(linha, 'colunas', None)
         if colunas is None:
             colunas = linha.colunas = {}
             for widget in linha.winfo_children():
                 if widget.winfo_manager() == 'grid':
                     coluna = int(widget.grid_info()['column'])
-                    if coluna == 0 or self.compras and coluna in (4, 5):
+                    if coluna == data or self.compras and coluna in (4, 5):
                         colunas.setdefault(coluna, []).append(widget)
         for coluna, widgets in colunas.items():
             if coluna in fora:
@@ -340,23 +459,23 @@ class Lista(Frame):
                 for widget in widgets:
                     widget.grid()
             if self.compras:
-                linha.columnconfigure(coluna, minsize=0 if coluna in fora else 100 if coluna == 0 else 114)
+                linha.columnconfigure(coluna, minsize=0 if coluna in fora else 100 if coluna == data else 114)
         if hasattr(linha, 'nota') and linha.data_curta:
             # Sem espaço, fica o essencial da nota: o andamento ('4 de 12 pagas').
             nota = linha.subtitulo.split(' · ')[0] if self.compras and self.nivel > 1 else linha.subtitulo
-            linha.nota.configure(text=f'{linha.data_curta} · {nota}' if 0 in fora else nota)
+            linha.nota.configure(text=f'{linha.data_curta} · {nota}' if data in fora else nota)
 
     def colunas_compra(self, linha):
-        for coluna, largura in enumerate((100, 56, 0, 114, 114, 114, 86, 44)):
+        for coluna, largura in enumerate((*((84, 100) if self.cartas else (100, 56)), 0, 114, 114, 114, 86, 44)):
             linha.columnconfigure(coluna, minsize=largura, weight=int(coluna==2))
 
     def cabecalho_compras(self):
         cabecalho=self.cabecalho=tk.Frame(self,bg=BG,padx=14 if self.cartas else 8)
         cabecalho.pack(fill='x',pady=(8,6))
         self.colunas_compra(cabecalho)
-        for coluna, titulo in ((0,'Vencimento'),(2,'Compra'),(3,'Parcela'),(4,'Total'),(5,'Saldo')):
+        for coluna, titulo in ((self.coluna_data,'Vencimento'),(2,'Compra'),(3,'Parcela'),(4,'Total'),(5,'Saldo')):
             lado='w' if coluna<3 else 'e'
-            tk.Label(cabecalho,text=titulo,bg=BG,fg=MUTED,anchor=lado).grid(row=0,column=coluna,sticky=lado,padx=4)
+            tk.Label(cabecalho,text=titulo,bg=BG,fg=MUTED,anchor=lado).grid(row=0,column=coluna,sticky=lado,padx=4 if coluna!=2 or not self.cartas else 0)
 
     def linha(self, chave, nome, subtitulo, data, valor, accent, icone, abrir, pagar=None, *, total_compra='', saldo='',
               letra='', parcelas=None, atrasada=False):
@@ -367,43 +486,43 @@ class Lista(Frame):
             self.cabecalho_compras()
         linha = tk.Frame(self, bg=BG, pady=12, padx=14)
         cor = viva(accent)
-        fundo = cor_de_cartao(cor)
-        cartao_de_linha(linha, fundo)
+        tom = tintas(cor)
+        cartao_de_linha(linha, cor, arte=lambda tela, w, h: arte_da_linha(tela, w, h, cor, icone, letra))
         if self.compras:
             self.colunas_compra(linha)
         linha.pack(fill='x', pady=(0, self.RESPIRO))
         self.itens[chave] = linha
+        linha.columnconfigure(0, minsize=84)
         linha.columnconfigure(2, weight=1)
-        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=fundo, fg=ALERTA if atrasada else MUTED)
-        dia.grid(row=0, column=0, rowspan=3,sticky='w',padx=4)
-        marca = Bolha(linha, cor, icone, letra, 42, fundo)
-        marca.grid(row=0, column=1, rowspan=3, padx=(0, 14))
-        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=fundo, fg=TEXT, font=(fonte.FAMILIA, 14, 'bold'))
+        if atrasada:
+            # Um tom de alerta se perderia sobre a cor da compra: o aviso vai em palavra e negrito.
+            subtitulo = 'Vencida · ' + subtitulo
+        dia = tk.Label(linha, text=data, width=0 if self.compras else 12, anchor='w', bg=cor,
+                       fg=tom.texto if atrasada else tom.suave, font=(fonte.FAMILIA, 10, 'bold' if atrasada else 'normal'))
+        dia.grid(row=0, column=1, rowspan=3, sticky='w', padx=4)
+        titulo = tk.Label(linha, text=nome, anchor='w', width=1, bg=cor, fg=tom.texto, font=(fonte.FAMILIA, 14, 'bold'))
         titulo.grid(row=0, column=2, sticky='ew')
-        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=fundo, fg=MUTED)
+        nota = tk.Label(linha, text=subtitulo, anchor='w', bg=cor, fg=tom.suave)
         nota.grid(row=1, column=2, sticky='w')
         linha.nota, linha.subtitulo, linha.data_curta = nota, subtitulo, data
-        total = tk.Label(linha, text=valor, anchor='e', fg=TEXT, bg=fundo, font=(fonte.FAMILIA, 14, 'bold'))
+        total = tk.Label(linha, text=valor, anchor='e', fg=tom.texto, bg=cor, font=(fonte.FAMILIA, 14, 'bold'))
         total.grid(row=0, column=3, rowspan=3, sticky='e', padx=4)
-        clicaveis=[linha, linha.tela_cartao, dia, marca, titulo, nota, total]
+        clicaveis=[linha, linha.tela_cartao, dia, titulo, nota, total]
         if parcelas:
-            tracos = Parcelinhas(linha, chave, *parcelas, cor, fundo)
+            tracos = Parcelinhas(linha, chave, *parcelas, tom.texto, cor, tom.borda)
             tracos.grid(row=2, column=2, sticky='ew', pady=(5, 0))
             clicaveis.append(tracos)
         if self.compras:
             for coluna, quantia in ((4,total_compra),(5,saldo)):
-                detalhe=tk.Label(linha,text=quantia,fg=MUTED,bg=fundo,anchor='e')
+                detalhe=tk.Label(linha,text=quantia,fg=tom.suave,bg=cor,anchor='e')
                 detalhe.grid(row=0,column=coluna,rowspan=3,sticky='e',padx=4)
                 clicaveis.append(detalhe)
         botoes = []
         if pagar:
-            # Um tom acima da carta, para o botão não sumir em cartas de cor parecida.
-            botao_pagar = Button(linha, 'Pagar', pagar, icon='check', width=80,
-                                 fill=misturar(fundo, TEXT, .14), hover_color=misturar(fundo, TEXT, .24))
+            botao_pagar = Button(linha, 'Pagar', pagar, icon='check', width=80)
             botao_pagar.grid(row=0, column=6, rowspan=3)
             botoes.append(botao_pagar)
-        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=fundo,
-                               hover_color=misturar(fundo, TEXT, .12))
+        linha.abrir=IconButton(linha, 'Abrir '+nome, abrir, 'next', width=44, fill=cor, hover_color=tom.realce)
         linha.abrir.acompanha_carta = True
         linha.abrir.grid(row=0, column=7 if self.compras else 4, rowspan=3)
         botoes.append(linha.abrir)
@@ -469,7 +588,7 @@ def realce_de_linha(linha, fundos=None):
     movimento = Animacao(linha)
     linha.realcada = False
     base = linha.cor_cartao
-    acesa = misturar(base, TEXT, .06)
+    acesa = misturar(base, tintas(base).realce, .2)
 
     def animar(ativo):
         if ativo == linha.realcada:

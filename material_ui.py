@@ -14,6 +14,7 @@ from functools import lru_cache
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageTk, ImageOps, ImageChops
 
+from acentos import contraste, tinta
 from icones_ui import desenhar, icone_da_acao
 from movimento import (tween, cubica, Mola, ENTRADA, SAIDA, PADRAO, MOLA_FIRME, LONGO,
                        misturar as misturar_cor, reduzido, palco, depois)
@@ -175,6 +176,36 @@ def fundo(widget):
         except tk.TclError:
             widget = widget.master
     return BG
+
+
+class Tintas:
+    """As cores do que vive sobre uma superfície: texto, texto suave, linhas e botões."""
+    def __init__(self, superficie):
+        self.superficie = superficie
+        if superficie in (BG, SURFACE, INSET, HOVER):
+            self.texto, self.suave, self.borda = TEXT, MUTED, EDGE
+            self.botao, self.realce = INSET, HOVER
+            self.forte, self.sobre_forte, self.forte_realce = TEXT, BG, '#dcd4c9'
+            return
+        # Página ou carta na cor da compra: tudo sai da tinta legível sobre ela.
+        escura = tinta(superficie)
+        self.texto = TEXT if escura == '#ffffff' and contraste(TEXT, superficie) >= 4.5 else escura
+        mistura = .30
+        while mistura > 0 and contraste(misturar_cor(self.texto, superficie, mistura), superficie) < 4.5:
+            mistura -= .05
+        self.suave = misturar_cor(self.texto, superficie, max(0, mistura))
+        self.borda = misturar_cor(superficie, self.texto, .22)
+        # Botões e realces se afastam da tinta, para o rótulo nunca perder contraste.
+        oposto = '#ffffff' if contraste(self.texto, '#ffffff') > contraste(self.texto, '#000000') else '#000000'
+        self.botao = misturar_cor(superficie, oposto, .24)
+        self.realce = misturar_cor(superficie, oposto, .42)
+        self.forte, self.sobre_forte = self.texto, superficie
+        self.forte_realce = misturar_cor(self.texto, '#000000' if oposto == '#ffffff' else '#ffffff', .6)
+
+
+@lru_cache(maxsize=256)
+def tintas(superficie):
+    return Tintas(superficie)
 
 
 class Frame(ttk.Frame):
@@ -398,8 +429,9 @@ class Button(tk.Canvas):
         self.onda=None
         self.custom_fill=fill
         self.custom_hover=hover_color
-        self.cor_atual=fill or (TEXT if primary else INSET)
-        self.ink=ink or (BG if primary else TEXT)
+        self.tintas=tintas(self.surface_color)
+        self.cor_atual=fill or (self.tintas.forte if primary else self.tintas.botao)
+        self.ink=ink or (self.tintas.sobre_forte if primary else self.tintas.texto)
         self.icon_image = ImageTk.PhotoImage(desenhar(self.icon,cor=self.ink), master=self)
         self.bind('<Configure>', self.draw)
         self.bind('<FocusIn>', self.draw)
@@ -425,7 +457,7 @@ class Button(tk.Canvas):
             self.size=(w,h)
             pontos=contorno(4,4,w-4,h-4,(h-8)/2)
             self.surface_item=self.create_polygon(pontos,
-                fill=self.cor_atual,outline=EDGE,width=1,tags='corpo')
+                fill=self.cor_atual,outline=self.tintas.borda,width=1,tags='corpo')
             total = self.font.measure(self.label) + 28 if self.label else 20
             x = (w-total)/2
             self.create_image(x+10,h/2,image=self.icon_image,tags=('conteudo','corpo'))
@@ -435,10 +467,11 @@ class Button(tk.Canvas):
             self.deslocamento_aplicado=0.0
             if self.mola.valor!=1.0: self._escalar(self.mola.valor)
             if self.mola_x.valor: self._deslocar(self.mola_x.valor)
-        alvo=('#dcd4c9' if self.hover or self.pressed else TEXT) if self.primary else (HOVER if self.hover or self.pressed else INSET)
+        ativo,t=self.hover or self.pressed,self.tintas
+        alvo=(t.forte_realce if ativo else t.forte) if self.primary else (t.realce if ativo else t.botao)
         if self.custom_fill:
             alvo=(self.custom_hover or self.custom_fill) if self.hover or self.pressed else self.custom_fill
-        self.itemconfigure(self.surface_item,outline=TEXT if focused else alvo,width=2 if focused else 1)
+        self.itemconfigure(self.surface_item,outline=self.tintas.texto if focused else alvo,width=2 if focused else 1)
         self.movimento.cancelar()
         if self.pressed:
             self.cor_atual=alvo
@@ -498,7 +531,7 @@ class Button(tk.Canvas):
             self.delete(self.onda[0])
         item=self.create_oval(cx,cy,cx,cy,outline='',fill=self.cor_atual,tags='onda')
         self.tag_raise(item,self.surface_item)
-        realce=BG if self.primary else TEXT
+        realce=self.ink
         def quadro(t):
             raio=r*0.98*t
             self.coords(item,cx-raio,cy-raio,cx+raio,cy+raio)
@@ -507,6 +540,20 @@ class Button(tk.Canvas):
             if self.winfo_exists(): self.delete(item)
             if self.onda and self.onda[0]==item: self.onda=None
         self.onda=(item,tween(self,0.42,quadro,PADRAO,ao_fim=fim))
+
+    def tingir(self,superficie,fill,ink,hover_color):
+        """Acompanha, quadro a quadro, uma superfície que muda de cor, sem redesenhar."""
+        self.movimento.cancelar()
+        self.surface_color,self.tintas=superficie,tintas(superficie)
+        self.custom_fill,self.custom_hover,self.cor_atual=fill,hover_color,fill
+        self.configure(bg=superficie)
+        if ink!=self.ink:
+            self.ink=ink
+            self.icon_image=ImageTk.PhotoImage(desenhar(self.icon,cor=ink),master=self)
+            for item in self.find_withtag('conteudo'):
+                self.itemconfigure(item,**({'image':self.icon_image} if self.type(item)=='image' else {'fill':ink}))
+        if hasattr(self,'surface_item'):
+            self.itemconfigure(self.surface_item,fill=fill,outline=fill)
 
     def cores(self,fill,ink,hover_color,animar=False):
         """Atualiza a seleção da navegação sem trocar seu componente."""
@@ -600,39 +647,16 @@ class IconButton(Button):
 
 def texto(parent, text='', size=10, bold=False, muted=False, **kwargs):
     return ttk.Label(parent, text=text, background=fundo(parent),
-                     foreground=kwargs.pop('foreground', MUTED if muted else TEXT),
+                     foreground=kwargs.pop('foreground', None) or (tintas(fundo(parent)).suave if muted else tintas(fundo(parent)).texto),
                      font=(fonte.FAMILIA, size, 'bold' if bold else 'normal'), **kwargs)
 
 
 def Icone(parent, nome, tamanho=28):
     """O rótulo mantém uma referência à imagem para o Tk não descartá-la."""
     label = texto(parent)
-    label.foto = ImageTk.PhotoImage(desenhar(nome, tamanho, cor=TEXT), master=parent)
+    label.foto = ImageTk.PhotoImage(desenhar(nome, tamanho, cor=tintas(fundo(parent)).texto), master=parent)
     label.configure(image=label.foto)
     return label
-
-
-def capa(parent, dados, icone=False):
-    # Logos continuam legíveis em uma placa neutra; compras não usam imagens.
-    w, h = (64, 64) if icone else (280, 150)
-    canvas = tk.Canvas(parent, bg=fundo(parent), width=w, height=h, highlightthickness=0, bd=0)
-    canvas.pack(anchor='center', pady=(0, 16))
-    tile = Image.new('RGBA', (w*2, h*2))
-    ImageDraw.Draw(tile).rounded_rectangle((1, 1, w*2-1, h*2-1), 28,
-                                         fill=INSET, outline=EDGE, width=2)
-    if dados:
-        try:
-            with Image.open(BytesIO(dados)) as original:
-                logo = ImageOps.contain(original.convert('RGBA'), (w*2-16, h*2-16), Image.Resampling.LANCZOS)
-            tile.alpha_composite(logo, ((w*2-logo.width)//2, (h*2-logo.height)//2))
-        except (OSError, ValueError):
-            dados = None
-    if not dados:
-        logo = desenhar('repeat', 56, MUTED)
-        tile.alpha_composite(logo, ((w*2-56)//2, (h*2-56)//2))
-    canvas.foto = ImageTk.PhotoImage(tile.resize((w, h), Image.Resampling.LANCZOS), master=canvas)
-    canvas.create_image(0, 0, image=canvas.foto, anchor='nw')
-    return canvas
 
 
 def vincular_rolagem(widget, comando):
@@ -807,7 +831,8 @@ class Scrollbar(tk.Canvas):
                          **({'width':14} if self.vertical else {'height':14}))
         self.command=command;self.first=0.;self.last=1.;self.drag=None;self.hover=False
         # O indicador engrossa e clareia ao ser tocado, com transição curta.
-        self.espessura=6.0;self.cor_indicador=EDGE;self.movimento=Animacao(self)
+        self.tintas=tintas(fundo(parent))
+        self.espessura=6.0;self.cor_indicador=self.tintas.borda;self.movimento=Animacao(self)
         self.bind('<Configure>',self.draw)
         self.bind('<Enter>',lambda e:self.realcar(True));self.bind('<Leave>',lambda e:self.realcar(False))
         self.bind('<FocusIn>',self.draw);self.bind('<FocusOut>',self.draw)
@@ -840,7 +865,7 @@ class Scrollbar(tk.Canvas):
             return
         start,size,_,_=self.geometry_thumb()
         ativo=self.hover or self.drag or self.focus_get()==self
-        alvo_cor=MUTED if ativo else EDGE
+        alvo_cor=self.tintas.suave if ativo else self.tintas.borda
         alvo_espessura=9.0 if ativo else 6.0
         meio=7
         coords=(meio,start+3,meio,start+size-3) if self.vertical else (start+3,meio,start+size-3,meio)

@@ -4,8 +4,8 @@ import tkinter as tk
 from datetime import date
 
 from material_ui import (
-    Frame, Button, IconButton, Scrollbar, RolagemCanvas, TEXT, MUTED, INSET,
-    HOVER, EDGE, fundo, vincular_rolagem,
+    Frame, Button, IconButton, Scrollbar, RolagemCanvas, BG,
+    fundo, tintas, vincular_rolagem,
 )
 from modelo import moeda, situacao
 from movimento import palco, tween, misturar, ENTRADA
@@ -28,7 +28,7 @@ class AcaoParcela(IconButton):
         self.delete('all')
         if self.hover or foco or self.pressed:
             self.create_polygon(cantos(4, 4, w-4, h-4, 12), smooth=True, splinesteps=24,
-                                fill=HOVER, outline=MUTED if foco else HOVER)
+                                fill=self.tintas.realce, outline=self.tintas.suave if foco else self.tintas.realce)
         self.create_image(w/2, h/2, image=self.icon_image)
 
 
@@ -58,8 +58,11 @@ class TabelaParcelas(Frame):
         self.corpo.configure(yscrollcommand=barra.set)
         self.columnconfigure(0, weight=1)
 
+        tom = tintas(fundo(self))
+        # Sobre a cor da compra o aviso é o negrito com a palavra; no fundo neutro, o tom quente.
+        alerta = '#edba99' if fundo(self) == BG else tom.texto
         for titulo in self.TITULOS:
-            texto = self.cabecalho.create_text(0, 0, text=titulo, fill=TEXT, font=(fonte.FAMILIA,10,'bold'))
+            texto = self.cabecalho.create_text(0, 0, text=titulo, fill=tom.texto, font=(fonte.FAMILIA,10,'bold'))
             self.colunas.append(texto)
 
         hoje = date.today().isoformat()
@@ -80,13 +83,14 @@ class TabelaParcelas(Frame):
             vincular_rolagem(botao, self.rolagem.roda)
             self.botoes.append(botao)
             self.janelas.append(self.corpo.create_window(0, 0, window=botao))
-            cor = '#edba99' if not paga and not cancelada and p['vencimento'] < hoje else TEXT
+            vencida = not paga and not cancelada and p['vencimento'] < hoje
+            cor = alerta if vencida else tom.texto
             tag = f'parcela-{p["id"]}'
-            divisor = self.corpo.create_line(0, 0, 0, 0, fill=EDGE)
+            divisor = self.corpo.create_line(0, 0, 0, 0, fill=tom.borda)
             valores = (p['numero'], self.data(p['vencimento']), moeda(p['valor']), estado, self.data(p['data_pagamento']))
             textos = [
-                self.corpo.create_text(0, 0, text=valor, fill=cor if coluna == 3 else MUTED if coluna == 4 else TEXT,
-                                       font=(fonte.FAMILIA,11,'bold' if coluna == 0 else 'normal'), tags=(tag,'detalhe'))
+                self.corpo.create_text(0, 0, text=valor, fill=cor if coluna == 3 else tom.suave if coluna == 4 else tom.texto,
+                                       font=(fonte.FAMILIA,11,'bold' if coluna == 0 or coluna == 3 and vencida else 'normal'), tags=(tag,'detalhe'))
                 for coluna, valor in enumerate(valores)
             ]
             self.linhas.append((divisor, textos))

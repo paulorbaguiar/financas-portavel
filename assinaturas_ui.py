@@ -2,7 +2,7 @@
 from material_ui import Frame
 from acentos import CampoCor, cor_de_card, viva
 from identidade_ui import inicial
-from editorial_ui import Lista, destaque, detalhes_em_lista
+from editorial_ui import Abre, Lista, destaque, detalhes_em_lista
 from datetime import date
 import sqlite3
 from tkinter import ttk
@@ -11,7 +11,7 @@ from modelo import moeda, valor_editavel
 from assinaturas import PERIODOS, proximas
 from imagens import CampoImagem
 from ui_basica import SeletorData
-from material_ui import texto, Button, capa, IconButton, Combobox
+from material_ui import texto, Button, IconButton, Combobox
 from cartoes_ui import CampoCartao, nome_cartao
 
 
@@ -91,10 +91,10 @@ class TelaAssinaturas:
         a=self.app
         self.identificador=identificador
         r=self.banco.obter(identificador)
-        if a.limpar_tela(('assinatura',identificador)): return
-        a.cabecalho(r['nome'],'Cancelada' if not r['ativa'] else '',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
-        if r['imagem']: capa(a.page,r['imagem'],icone=True)
-        destaque(a.page,'Valor por cobrança',moeda(r['valor']),f'Dia {r["dia"]}',cor_de_card(r['accent']))
+        if a.limpar_tela(('assinatura',identificador),cor_de_card(r['accent'])): return
+        a.cabecalho('','',lambda:a.voltar_detalhe('assinatura',identificador,self.mostrar),('Editar assinatura',lambda:self.editar(identificador)),info=lambda:self.sobre_servico(identificador))
+        Abre(a.page,r['nome'],'Valor por cobrança',moeda(r['valor']),('' if r['ativa'] else 'Cancelada · ')+f'Dia {r["dia"]}',
+            letra=inicial(r['nome']),imagem=r['imagem'])
         datas=proximas(r)
         detalhes_em_lista(a.page,[('Periodicidade',r['tipo']),
             ('Próxima cobrança',datas[0].strftime('%d/%m/%Y') if datas else '—'),

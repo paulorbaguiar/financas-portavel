@@ -25,10 +25,10 @@ from tabela_parcelas import TabelaParcelas
 from icones_compras import CampoIcone, nome_icone
 from acentos import CampoCor, cor_de_card, viva
 from identidade_ui import Historico, inicial
-from editorial_ui import Lista, destaque, detalhes_em_lista
+from editorial_ui import Abre, Lista, destaque, detalhes_em_lista
 from cartoes import CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, formulario_cartao, gerenciar_cartoes, nome_cartao
-from material_ui import BG, aplicar, texto, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
+from material_ui import BG, aplicar, texto, tintas, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
 from abertura import Abertura, Marca
 from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, tween, reduzido
 
@@ -48,12 +48,13 @@ def quando(dia, hoje=None):
 
 class PaginaRolavel(tk.Frame):
     """Cada página mantém a própria área de rolagem e a barra correspondente."""
-    def __init__(self, parent, rota, versao):
-        super().__init__(parent, bg=BG)
+    def __init__(self, parent, rota, versao, cor=BG):
+        super().__init__(parent, bg=cor)
+        self.cor = cor
         self.rota = rota
         self.versao = versao
         self.estado = {}
-        self.canvas = tk.Canvas(self, bg=BG, highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg=cor, highlightthickness=0)
         self.rolagem = RolagemCanvas(self.canvas)
         self.barra = Scrollbar(self, command=self.rolagem.comando, roda=self.rolagem.roda)
         self.canvas.configure(yscrollcommand=self.barra.set)
@@ -172,6 +173,7 @@ class Neblina:
     """
     def __init__(self,area):
         self.area=area
+        self.cor=BG
         self.opacidade=0.0
         self.janela=None
 
@@ -192,6 +194,11 @@ class Neblina:
         janela=self.criar()
         a=self.area
         janela.geometry(f'{max(1,a.winfo_width())}x{max(1,a.winfo_height())}+{a.winfo_rootx()}+{a.winfo_rooty()}')
+
+    def tingir(self,cor):
+        """A névoa já vem na cor da página que vai revelar."""
+        self.cor=cor
+        self.criar().configure(bg=cor)
 
     def definir(self,valor):
         self.opacidade=valor
@@ -330,7 +337,9 @@ class Aplicativo:
             palco(self.janela).revelar(pagina,atraso=0.0)
 
     def criar_navegacao(self):
-        self.sidebar=Frame(self.janela, padding=(28,6))
+        # tk, não ttk: mudar um estilo ttk a cada quadro redesenha a janela inteira.
+        self.sidebar=tk.Frame(self.janela,bg=BG,padx=28,pady=6)
+        self.sidebar.surface_color=BG
         self.sidebar.pack(fill='x')
         self.marca=Marca(self.sidebar,lado=30,bg=BG,ao_clicar=self.tocar_abertura)
         self.marca.pack(side='left',padx=(0,8))
@@ -344,7 +353,9 @@ class Aplicativo:
                 fill=BG,ink=TEXT,hover_color=SURFACE,pill=True)
             button.pack(side='left',padx=2)
             self.nav_buttons[key]=button
-        tk.Frame(self.janela,bg=PINK,height=1).pack(fill='x')
+        self.linha_menu=tk.Frame(self.janela,bg=PINK,height=1)
+        self.linha_menu.pack(fill='x')
+        self.cor_menu=self.cor_menu_exibida=BG
         def adaptar(event):
             # Janela estreita: o nome sai e a marca, que continua clicável, fica.
             if event.width<780 and self.titulo.winfo_manager():
@@ -360,8 +371,38 @@ class Aplicativo:
         for key in (self.secao_selecionada,secao):
             if key is None: continue
             button=self.nav_buttons[key]
-            button.cores(PINK if key==secao else BG,TEXT,SURFACE,animar=True)
+            t=tintas(self.cor_menu)
+            button.cores(self.cor_selecao(self.cor_menu) if key==secao else self.cor_menu,t.texto,self.cor_realce(self.cor_menu),animar=True)
         self.secao_selecionada=secao
+
+    @staticmethod
+    def cor_selecao(cor):
+        return PINK if cor==BG else tintas(cor).realce
+
+    @staticmethod
+    def cor_realce(cor):
+        return SURFACE if cor==BG else tintas(cor).botao
+
+    def tingir_menu(self,cor):
+        """O menu troca para a cor da página nova junto com a névoa."""
+        if cor==self.cor_menu: return
+        origem,self.cor_menu=self.cor_menu_exibida,cor
+        if getattr(self,'tinta_menu',None): self.tinta_menu.cancelar()
+        selecao=(self.cor_selecao(origem),self.cor_selecao(cor))
+        linha=(PINK if origem==BG else tintas(origem).borda,PINK if cor==BG else tintas(cor).borda)
+        textos=(tintas(origem).texto,tintas(cor).texto)
+        def quadro(t):
+            atual=self.cor_menu_exibida=misturar_cor(origem,cor,t) if t<1 else cor
+            ink=textos[t>=.5]
+            self.sidebar.configure(bg=atual)
+            self.sidebar.surface_color=atual
+            self.marca.configure(bg=atual)
+            self.titulo.configure(bg=atual,fg=ink)
+            self.linha_menu.configure(bg=misturar_cor(*linha,t))
+            for key,button in self.nav_buttons.items():
+                fill=misturar_cor(*selecao,t) if key==self.secao_selecionada else atual
+                button.tingir(atual,fill,ink,self.cor_realce(cor))
+        self.tinta_menu=tween(self.janela,0.24,quadro,PADRAO)
 
     def rolar(self,event,*,pixels=None):
         if self.tela_visivel and event.widget.winfo_class() not in ('Treeview','TCombobox'):
@@ -401,7 +442,8 @@ class Aplicativo:
             self.janela.after_cancel(self.transicao_job)
             self.transicao_job=None
 
-    def limpar_tela(self,rota):
+    def limpar_tela(self,rota,cor=BG):
+        """`cor`: a página inteira nesse tom; o menu acompanha."""
         if rota!=self.origem_agenda:
             self.origem_agenda=None
         versao=self.versao_tela(rota)
@@ -430,7 +472,7 @@ class Aplicativo:
         if not reutilizada:
             if pagina and pagina is not anterior:
                 pagina.destroy()
-            pagina=PaginaRolavel(self.area_paginas,rota,versao)
+            pagina=PaginaRolavel(self.area_paginas,rota,versao,cor)
         else:
             self.restaurar_estado(pagina.estado)
         self.pagina=pagina
@@ -438,6 +480,7 @@ class Aplicativo:
         self.chave_tela=rota
         self.rota=secao
         self.atualizar_navegacao(rota)
+        self.tingir_menu(pagina.cor)
         self.preparando=pagina is not anterior
         if self.preparando:
             # Listas montadas agora esperam a página aparecer para entrar em cascata.
@@ -474,6 +517,7 @@ class Aplicativo:
         self.janela.update_idletasks()
         if self.cortina.winfo_manager() and self.neblina.opacidade<1:
             # Primeiro a tela atual se dissolve no fundo; a troca acontece encoberta.
+            self.neblina.tingir(pagina.cor)
             self.neblina.animar(1,0.07,self.trocar_tela,self)
             return
         self.trocar_tela()
@@ -535,6 +579,7 @@ class Aplicativo:
         if acao: Button(acoes,acao[0],acao[1],primary=True).pack(side='right',padx=(0,8))
         if extra: IconButton(acoes,extra[0],extra[1],extra[2]).pack(side='right',padx=(0,8))
         if modo: self.alternador(acoes,*modo)
+        if not titulo: return  # O nome fica na abertura colorida da página.
         letra=tkfont.Font(self.janela,family=fonte.SERIFA,size=28)
         label=texto(topo,titulo,justify='left',anchor='w',wraplength=800)
         label.configure(font=letra);label.letra=letra
@@ -1031,15 +1076,15 @@ class Aplicativo:
         self.compra(i) if i is not None else self.home()
 
     def compra(self,identificador):
-        if self.limpar_tela(('compra',identificador)): return
-        self.compra_id=identificador
         c=next(c for c in self.banco.listar() if c['id']==identificador)
+        if self.limpar_tela(('compra',identificador),cor_de_card(c['accent'])): return
+        self.compra_id=identificador
         r=next(c for c in calcular(self.banco)['compras'] if c['id']==identificador)
-        self.cabecalho(c['descricao'],voltar=self.home,
+        self.cabecalho('',voltar=self.home,
             acao=None if c['cancelada'] else ('Editar compra',lambda:self.formulario_compra(identificador)),
             info=lambda:self.sobre_compra(identificador))
-        destaque(self.page,'Saldo restante',moeda(r['saldo']),f'{r["quitadas"]} de {r["quantidade"]} pagas · '+r['situacao'],
-            cor_de_card(c['accent']),icone=c['icone'],parcelas=(r['quitadas'],r['quantidade']))
+        Abre(self.page,c['descricao'],'Saldo restante',moeda(r['saldo']),f'{r["quitadas"]} de {r["quantidade"]} pagas · '+r['situacao'],icone=c['icone'],
+            parcelas=(r['quitadas'],r['quantidade']))
         detalhes_em_lista(self.page,[('Valor pago',moeda(r['pago'])),('Juros pagos',moeda(r['juros_pagos'])),
             ('Cartão',nome_cartao(self.banco.cartoes.listar(),c['cartao_id']))])
         box=self.painel()
@@ -1082,13 +1127,13 @@ class Aplicativo:
         self.fechar_popup();self.compra(self.compra_id)
 
     def parcela(self,identificador):
-        if self.limpar_tela(('parcela',identificador)): return
-        self.parcela_id=identificador
-        p=self.banco.parcela(identificador);self.compra_id=p['compra_id']
-        c=next(c for c in self.banco.listar() if c['id']==self.compra_id)
-        self.cabecalho(f'Parcela {p["numero"]} de {c["quantidade"]}',c['descricao'],lambda:self.voltar_detalhe('parcela',identificador,lambda:self.compra(p['compra_id'])),info=lambda:self.sobre_parcela(identificador))
+        p=self.banco.parcela(identificador)
+        c=next(c for c in self.banco.listar() if c['id']==p['compra_id'])
+        if self.limpar_tela(('parcela',identificador),cor_de_card(c['accent'])): return
+        self.parcela_id=identificador;self.compra_id=p['compra_id']
+        self.cabecalho('',voltar=lambda:self.voltar_detalhe('parcela',identificador,lambda:self.compra(p['compra_id'])),info=lambda:self.sobre_parcela(identificador))
         estado='Cancelada' if c['cancelada'] and not p['data_pagamento'] else situacao(p)
-        destaque(self.page,'Valor da parcela',moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),cor_de_card(c['accent']),icone=c['icone'])
+        Abre(self.page,f'Parcela {p["numero"]} de {c["quantidade"]}',c['descricao'],moeda(p['valor']),estado+' · Vencimento '+self.data(p['vencimento']),icone=c['icone'])
         if p['data_pagamento']:
             detalhes_em_lista(self.page,[('Valor pago',moeda(p['valor_pago'])),('Data de pagamento',self.data(p['data_pagamento'])),('Desconto',moeda(p['valor']-p['valor_pago']))])
         if c['cancelada']:

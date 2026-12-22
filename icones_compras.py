@@ -48,7 +48,7 @@ def bitmap(identificador,tamanho,cor=TEXT):
         return imagem
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=256)
 def bitmap_grande(identificador,tamanho,cor=TEXT,giro=0):
     """Desenho em 256 px (png-grande) para ícones grandes, já inclinado se pedido."""
     with Image.open(PASTA/'png-grande'/f'{identificador}.png') as original:
