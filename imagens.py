@@ -5,7 +5,6 @@ from pathlib import Path
 import warnings
 from PIL import Image, ImageOps, ImageTk, UnidentifiedImageError
 from tkinter import ttk, filedialog
-from avisos import messagebox
 
 FORMATOS = ('PNG','JPEG','WEBP','ICO','BMP','GIF')
 LIMITE_BYTES = 20 * 1024 * 1024
@@ -61,6 +60,7 @@ class CampoImagem(Frame):
         from material_ui import IconButton
         IconButton(acoes,'Escolher imagem',self.escolher,'image').pack(side='left',padx=4)
         IconButton(acoes,'Remover imagem',self.remover,'close').pack(side='left',padx=4)
+        self.erro = texto(self,bold=True,wraplength=360,justify='left')
         self.atualizar()
 
     def get(self):
@@ -81,7 +81,7 @@ class CampoImagem(Frame):
         try:
             dados = carregar_arquivo(caminho)
         except (OSError,ValueError) as erro:
-            messagebox.showwarning('Imagem',str(erro),parent=self.winfo_toplevel())
+            self.erro.configure(text=str(erro));self.erro.pack(anchor='w',pady=(6,0))
             return
         self.dados = dados
         self.atualizar()
@@ -91,6 +91,7 @@ class CampoImagem(Frame):
         self.atualizar()
 
     def atualizar(self):
+        self.erro.pack_forget()
         self.foto = None
         if self.dados:
             try:

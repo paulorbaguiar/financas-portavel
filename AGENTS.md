@@ -20,6 +20,7 @@ Tudo fica na raiz, sem pacotes.
 - `editorial_ui.py`: resumo, abertura colorida dos detalhes (`Abre`) e linhas de consulta compartilhados; `Lista(..., cartas=True)` liga as linhas em cards.
 - `identidade_ui.py`: a cor e o ícone da compra em uso: `Bolha`, `Parcelinhas` (um traço por parcela) e `Historico` (gráfico mês a mês).
 - `avisos_rapidos.py`: `AvisoRapido`, a pílula no pé da janela com a ação de desfazer (`app.avisar`).
+- `folha.py`: formulários dentro da janela. `Folha` (`app.abrir_folha`) ocupa a página; `Faixa` (`app.abrir_faixa`) sobe do pé para ações de um ou dois campos.
 - `formas.py`: cantos lisos. Use `forma`, `disco` e `cantos` em vez de `create_polygon`/`create_oval`: o Canvas do Tk arredonda os pontos para o pixel inteiro e a curva sai serrilhada em tela comum.
 - `movimento.py`: motor de animação. `abertura.py` + `logo.py`: abertura animada.
 - `fonte.py`, `icones_ui.py`, `icones_compras.py`, `acentos.py`: tipografia, ícones e cores das cartas.
@@ -54,6 +55,7 @@ Rode os arquivos que a mudança toca e, antes do PR, todos os `testes*.py`, um a
 - **Sobre a cor**: textos, linhas e botões saem de `material_ui.tintas(superficie)`, que garante contraste de 4,5 em toda a paleta. `texto()`, `Button` e `Scrollbar` já leem a superfície do pai; não fixe `TEXT`, `MUTED` ou `EDGE` em telas de detalhe.
 - **Urgência**: a cor é da compra, então o atraso nunca depende dela. Listas seguem o vencimento, com as vencidas primeiro; o atraso vai no `Selo` (ponto e palavra em negrito, `editorial_ui`) e o termo é sempre "Vencida". Só o que pede ação agora tem botão `primary`; os outros usam `contornado=True`. Um elemento forte por linha: não some selo cheio, ícone escuro e botão.
 - **Vencimento**: com cartão que tem dia (`cartoes.vencimento`), as parcelas em aberto vencem nele e `cartoes.alinhar` mantém isso a cada gravação; as pagas nunca mudam. Sem cartão, ou com cartão sem dia, vale a data da compra. Assinaturas têm o próprio dia de cobrança.
+- **Sem modais**: formulário longo é `Folha`, ação curta é `Faixa`, informação abre no lugar (`app.informacoes`, com `ancora`), erro de validação aparece no próprio formulário (`app.erro`) e ação reversível acontece na hora, com "Desfazer" no aviso. Janela de confirmação (`messagebox.askyesno`) só para o que não tem volta: hoje, excluir cartão e mudar o dia de vencimento de um cartão com parcelas em aberto. Sair de uma edição não pergunta: avisa e oferece "Retomar".
 - **Pagamento**: todo "Pagar" abre `app.formulario_pagamento(id)`, sem sair da tela, e termina no aviso com "Desfazer".
 - **Cantos**: `material_ui.contorno` devolve arcos de verdade; não use `smooth=True` com ele.
 - **Janela estreita**: o mínimo é 680 px. Colunas secundárias saem em `Lista.CORTES`; teste em 680, 940 e 1200.

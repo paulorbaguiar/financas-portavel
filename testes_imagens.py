@@ -76,7 +76,7 @@ class ImagensTests(unittest.TestCase):
             app.home()
             app.nova_compra()
             self.assertNotIn('imagem',app.campos)
-            app.popup.cancelar()
+            app.folha.cancelar()
             i=self.b.salvar(self.compra)
             app.home()
             self.assertIn(i,app.lista.itens)

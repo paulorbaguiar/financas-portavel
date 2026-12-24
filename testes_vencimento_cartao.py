@@ -207,18 +207,18 @@ class TelaTests(unittest.TestCase):
             quantidade='2', primeiro_vencimento=f'10/03/{ano}', cartao=self.cartao))
         for resposta, dia in ((False, 10), (True, 15)):
             formulario_cartao(self.app, self.cartao); self.root.update()
-            combo = next(w for w in self.descendentes(self.app.popup.body) if w.winfo_class() == 'TCombobox')
+            combo = next(w for w in self.descendentes(self.app.folha.body) if w.winfo_class() == 'TCombobox')
             self.assertEqual(combo.get(), '10')
             self.escolher(combo, 15)
             with patch('avisos.messagebox.askyesno', return_value=resposta) as pergunta:
-                self.app.popup.footer.winfo_children()[-1].invoke()
+                self.app.folha.footer.winfo_children()[-1].invoke()
             self.assertIn('2 parcelas em aberto de 1 compra passam para o dia 15', pergunta.call_args.args[1])
             self.assertEqual(self.b.parcelas(i)[0]['vencimento'], f'{ano}-03-{dia}')
         self.assertEqual(len(list((Path(self.tmp.name) / 'backups').glob('antes-vencimento-*'))), 1)
 
     def test_seus_cartoes_mostra_o_dia(self):
         gerenciar_cartoes(self.app); self.root.update()
-        textos = self.textos(self.app.popup.body)
+        textos = self.textos(self.app.folha.body)
         self.assertIn('Vence dia 10', textos)
         self.assertEqual(textos.count('Sem vencimento'), 3)
 

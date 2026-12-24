@@ -35,21 +35,23 @@ class NeumorfismoTests(unittest.TestCase):
         self.assertFalse(any(w.winfo_class() in ('TEntry','TCombobox') for w in descendentes(self.app.page)))
         self.app.formulario_compra(self.i)
         self.root.update()
-        self.assertIs(self.app.campos['descricao'].winfo_toplevel(),self.app.popup)
-        self.assertIs(self.root.grab_current(),self.app.popup)
-        self.app.popup.cancelar()
+        self.assertIs(self.app.campos['descricao'].winfo_toplevel(),self.root)
+        self.assertIsNone(self.root.grab_current())
+        self.app.folha.cancelar()
+        self.assertIsNone(self.app.folha)
         self.assertIsNone(self.root.grab_current())
         self.app.abrir_assinaturas()
         self.assertFalse(any(w.winfo_class() in ('TEntry','TCombobox','Treeview') for w in descendentes(self.app.page)))
 
-    def test_validacao_nao_fecha_modal_nem_salva(self):
+    def test_validacao_nao_fecha_formulario_nem_salva(self):
         self.app.home();self.app.nova_compra()
         self.app.campos['descricao'].insert(0,'Rascunho incompleto')
-        with patch('app.messagebox.showwarning') as aviso: self.app.salvar()
-        aviso.assert_called_once()
-        self.assertTrue(self.app.popup.winfo_exists())
+        self.app.salvar();self.root.update()
+        self.assertTrue(self.app.folha.erro.winfo_manager())
+        self.assertIn('valor',self.app.folha.erro.cget('text').lower())
+        self.assertTrue(self.app.folha.winfo_exists())
         self.assertEqual(len(self.b.listar()),1)
-        self.app.popup.cancelar()
+        self.app.folha.cancelar()
         self.app.nova_compra()
         self.assertEqual(self.app.campos['descricao'].get(),'Rascunho incompleto')
 
@@ -66,19 +68,19 @@ class NeumorfismoTests(unittest.TestCase):
         self.assertEqual(len(comandos),1)
         comandos[0].invoke()
         self.root.update()
-        self.assertTrue(self.app.popup.winfo_viewable())
+        self.assertTrue(self.app.folha.winfo_viewable())
 
-    def test_aviso_restaura_modal_e_confirmacao_cancela(self):
+    def test_confirmacao_cancela_com_esc_e_solta_o_teclado(self):
         from avisos import messagebox
-        self.app.home();self.app.nova_compra();self.root.update()
-        popup=self.app.popup
+        popup=self.root
+        self.root.update()
         def fechar_aviso():
             for w in popup.winfo_children():
                 if isinstance(w,tk.Toplevel):
                     w.event_generate('<Escape>')
         popup.after(150,fechar_aviso)
         self.assertFalse(messagebox.askyesno('Confirmação','Ação de teste',parent=popup))
-        self.assertIs(self.root.grab_current(),popup)
+        self.assertIsNone(self.root.grab_current())
 
     def test_sombras_desaparecem_no_fundo(self):
         from neumorfismo import superficie
@@ -105,8 +107,8 @@ class NeumorfismoTests(unittest.TestCase):
         self.app.home();self.app.nova_compra();self.root.update()
         campo=self.app.campos['data_compra']
         self.assertEqual(str(campo.mes.cget('state')),'readonly')
-        self.assertLessEqual(campo.winfo_rootx()+campo.winfo_width(),self.app.popup.winfo_rootx()+self.app.popup.winfo_width())
-        botao=next(w for w in descendentes(self.app.popup) if isinstance(w,Button))
+        self.assertLessEqual(campo.winfo_rootx()+campo.winfo_width(),self.app.folha.winfo_rootx()+self.app.folha.winfo_width())
+        botao=next(w for w in descendentes(self.app.folha) if isinstance(w,Button))
         botao.press(SimpleNamespace(x=20,y=20));self.root.update()
         self.assertTrue(botao.mouse_focus)
         for item in botao.find_all():

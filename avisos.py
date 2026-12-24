@@ -1,4 +1,4 @@
-"""Avisos e confirmações no mesmo tema, preservando a modalidade anterior."""
+"""As poucas janelas que interrompem: confirmação do que não tem volta e erro ao abrir o banco."""
 from material_ui import Frame, texto
 import tkinter as tk
 from tkinter import ttk
@@ -65,12 +65,6 @@ class Avisos:
             if grab and grab.winfo_exists(): grab.grab_set()
             if anterior and anterior.winfo_exists(): anterior.focus_set()
         return resultado
-
-    def showwarning(self,title,message,parent):
-        return self.abrir(title,message,parent)
-
-    def showinfo(self,title,message,parent):
-        return self.abrir(title,message,parent)
 
     def showerror(self,title,message,parent):
         return self.abrir(title,message,parent)
