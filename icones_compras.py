@@ -10,7 +10,7 @@ from tkinter import ttk
 from PIL import Image, ImageTk
 from acentos import tinta
 from formas import disco, forma
-from material_ui import Frame, Popup, IconButton, texto, fundo, TEXT, MUTED, INSET, EDGE, HOVER
+from material_ui import Frame, IconButton, texto, fundo, Combobox, TEXT, MUTED, INSET, EDGE, HOVER
 
 PASTA=Path(__file__).resolve().parent/'recursos'/'phosphor'
 
@@ -118,31 +118,32 @@ class ItemIcone(tk.Canvas):
         return 'break'
 
 
-class SeletorIcones(Popup):
-    POR_PAGINA=20
+class SeletorIcones(Frame):
+    """Abre dentro do formulário, logo abaixo do campo."""
+    POR_PAGINA=15
 
-    def __init__(self,parent,selecionado,ao_escolher):
-        self.grab_anterior=parent.grab_current()
-        self.ao_escolher=ao_escolher;self.selecionado=selecionado;self.indice=0
-        super().__init__(parent,'Escolher ícone')
-        filtros=Frame(self.body);filtros.pack(fill='x',pady=(0,12))
-        filtros.columnconfigure(0,weight=2);filtros.columnconfigure(1,weight=1)
+    def __init__(self,parent,selecionado,ao_escolher,ao_fechar):
+        super().__init__(parent)
+        self.ao_escolher=ao_escolher;self.ao_fechar=ao_fechar;self.selecionado=selecionado;self.indice=0
+        filtros=Frame(self);filtros.pack(fill='x',pady=(10,8))
+        filtros.columnconfigure(0,weight=1);filtros.columnconfigure(1,weight=1)
         self.busca=tk.StringVar(self)
         self.categoria=tk.StringVar(self,value='Todos')
-        texto(filtros,'Buscar ícone',muted=True).grid(row=0,column=0,pady=(0,6))
-        texto(filtros,'Categoria',muted=True).grid(row=0,column=1,pady=(0,6))
-        self.entrada=ttk.Entry(filtros,textvariable=self.busca,justify='center',style='Pill.TEntry')
+        texto(filtros,'Buscar ícone',muted=True).grid(row=0,column=0,pady=(0,4))
+        texto(filtros,'Categoria',muted=True).grid(row=0,column=1,pady=(0,4))
+        self.entrada=ttk.Entry(filtros,textvariable=self.busca,justify='center',style='Pill.TEntry',width=12)
         self.entrada.grid(row=1,column=0,sticky='ew',padx=(0,12))
         categorias=['Todos']+sorted({i['categoria'] for i in catalogo()})
-        ttk.Combobox(filtros,textvariable=self.categoria,values=categorias,state='readonly',justify='center',style='Pill.TCombobox',width=21).grid(row=1,column=1,sticky='ew')
-        self.grade=Frame(self.body);self.grade.pack(fill='x')
+        lista=Combobox(filtros,textvariable=self.categoria,values=categorias,state='readonly',justify='center',style='Pill.TCombobox',width=12)
+        lista.grid(row=1,column=1,sticky='ew')
+        for campo in (self.entrada,lista): campo.bind('<Escape>',self.fechar)
+        self.grade=Frame(self);self.grade.pack(fill='x')
         for coluna in range(5): self.grade.columnconfigure(coluna,weight=1,uniform='icones')
-        self.resumo=texto(self.body,muted=True);self.resumo.pack(anchor='center',pady=(10,0))
-        navegacao=Frame(self.footer);navegacao.pack(anchor='center')
-        IconButton(navegacao,'Página anterior',lambda:self.pagina(-1),'back').pack(side='left',padx=4)
-        self.contador=texto(navegacao,anchor='center',width=12);self.contador.pack(side='left')
-        IconButton(navegacao,'Próxima página',lambda:self.pagina(1),'next').pack(side='left',padx=4)
-        IconButton(self.cabecalho,'Fechar',self.cancelar,'close').grid(row=0,column=2)
+        navegacao=Frame(self);navegacao.pack(fill='x',pady=(4,0))
+        IconButton(navegacao,'Próxima página',lambda:self.pagina(1),'next').pack(side='right')
+        self.contador=texto(navegacao,anchor='center',width=8);self.contador.pack(side='right')
+        IconButton(navegacao,'Página anterior',lambda:self.pagina(-1),'back').pack(side='right')
+        self.resumo=texto(navegacao,muted=True);self.resumo.pack(side='left')
         self.busca.trace_add('write',self.filtrar)
         self.categoria.trace_add('write',self.filtrar)
         self.filtrar()
@@ -163,29 +164,31 @@ class SeletorIcones(Popup):
         for n,icone in enumerate(trecho):
             ItemIcone(self.grade,icone,icone['id']==self.selecionado,self.escolher).grid(row=n//5,column=n%5,sticky='ew',padx=3,pady=3)
         if not trecho:texto(self.grade,'Nenhum ícone encontrado.').grid(row=0,column=0,columnspan=5,pady=20)
-        self.resumo.configure(text=f'{len(self.resultados)} ícones · Phosphor Icons · MIT · disponível sem internet')
+        self.resumo.configure(text=f'{len(self.resultados)} ícones · Phosphor (MIT)')
         self.contador.configure(text=f'{self.indice+1} / {max(1,math.ceil(len(self.resultados)/self.POR_PAGINA))}')
-        self.canvas.yview_moveto(0)
 
     def escolher(self,identificador):
         self.ao_escolher(identificador)
         self.fechar()
 
-    def fechar(self):
-        super().fechar()
-        if self.grab_anterior and self.grab_anterior.winfo_exists():self.grab_anterior.grab_set()
+    def fechar(self,event=None):
+        # Esc fecha só o seletor, não o formulário em volta.
+        self.destroy()
+        self.ao_fechar()
+        return 'break'
 
 
 class CampoIcone(Frame):
     def __init__(self,parent,valor=''):
         super().__init__(parent)
-        self.valor=validar_icone(valor);self.dialogo=None
+        self.valor=validar_icone(valor);self.seletor=None
         self.cor=TEXT
-        self.preview=tk.Canvas(self,width=48,height=48,bg=fundo(self),highlightthickness=0,bd=0)
+        linha=Frame(self);linha.pack(fill='x')
+        self.preview=tk.Canvas(linha,width=48,height=48,bg=fundo(linha),highlightthickness=0,bd=0)
         self.preview.pack(side='left',padx=(0,12))
-        self.nome=texto(self,wraplength=180);self.nome.pack(side='left',padx=(0,10))
-        IconButton(self,'Escolher ícone',self.abrir,'edit').pack(side='left',padx=3)
-        IconButton(self,'Usar ícone padrão',lambda:self.set(''),'undo').pack(side='left',padx=3)
+        self.nome=texto(linha,wraplength=180);self.nome.pack(side='left',padx=(0,10))
+        self.botao=IconButton(linha,'Escolher ícone',self.alternar,'edit');self.botao.pack(side='left',padx=3)
+        IconButton(linha,'Usar ícone padrão',lambda:self.set(''),'undo').pack(side='left',padx=3)
         self.atualizar()
 
     def get(self):return self.valor
@@ -204,6 +207,16 @@ class CampoIcone(Frame):
         self.preview.create_image(24,24,image=self.preview.foto)
         self.nome.configure(text=nome_icone(self.valor))
 
+    def alternar(self):
+        if self.seletor: self.seletor.fechar()
+        else: self.abrir()
+
     def abrir(self):
-        if self.dialogo and self.dialogo.winfo_exists():self.dialogo.lift();return
-        self.dialogo=SeletorIcones(self.winfo_toplevel(),self.valor,self.set)
+        self.seletor=SeletorIcones(self,self.valor,self.set,self.fechou)
+        self.seletor.pack(fill='x')
+        self.seletor.entrada.focus_set()
+        self.event_generate('<<Abriu>>')
+
+    def fechou(self):
+        self.seletor=None
+        self.botao.focus_set()

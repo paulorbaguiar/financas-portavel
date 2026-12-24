@@ -1,4 +1,4 @@
-"""Finanças locais: consultas em cards e formulários em janelas separadas."""
+"""Finanças locais: consultas e formulários na mesma janela."""
 import fonte
 import os
 import json
@@ -28,9 +28,10 @@ from identidade_ui import Historico, inicial
 from editorial_ui import Abre, Lista, destaque, detalhes_em_lista, proxima_parcela
 from cartoes import CORES_CARTAO, fatura_sugerida, primeira_fatura
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, cartao_e_dia, formulario_cartao, gerenciar_cartoes, vence_no_dia
-from material_ui import BG, aplicar, texto, tintas, Button, Popup, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
+from material_ui import BG, aplicar, texto, tintas, Button, Panel, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
 from abertura import Abertura, Marca
 from avisos_rapidos import AvisoRapido
+from folha import Folha, Faixa
 from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, tween, reduzido
 
 # Ordem das seções no menu: define para que lado a página nova desliza.
@@ -256,7 +257,7 @@ class Aplicativo:
         self.periodo_inicio=self.mes
         self.rascunho=self.padrao()
         self.rota=None
-        self.popup=None
+        self.folha=None  # Folha ou Faixa aberta sobre a página
         self.transicao_job=None
         self.posicoes={}
         self.chave_tela=None
@@ -292,13 +293,14 @@ class Aplicativo:
         for sequencia,acao in ((f'<{tecla}-Key-1>',self.inicio),(f'<{tecla}-Key-2>',self.home),
                 (f'<{tecla}-Key-3>',self.abrir_assinaturas),(f'<{tecla}-n>',nova),('<Escape>',self.voltar_tecla)):
             def atalho(event,acao=acao):
-                # As janelas de formulário têm o próprio teclado.
                 if not self.abrindo and event.widget.winfo_toplevel() is self.janela and not self.janela.grab_current():
                     acao()
                     return 'break'
             self.janela.bind(sequencia,atalho)
 
     def voltar_tecla(self):
+        if self.folha:
+            self.sair_da_folha();return
         voltar=getattr(self.pagina,'voltar',None)
         if voltar: voltar()
 
@@ -399,6 +401,8 @@ class Aplicativo:
 
     def rolar(self,event,*,pixels=None):
         if self.tela_visivel and event.widget.winfo_class() not in ('Treeview','TCombobox'):
+            if isinstance(self.folha,Folha):
+                return self.folha.rolagem.roda(event,pixels=pixels)
             return self.tela_visivel.rolagem.roda(event,pixels=pixels)
 
     @staticmethod
@@ -437,6 +441,7 @@ class Aplicativo:
 
     def limpar_tela(self,rota,cor=BG):
         """`cor`: a página inteira nesse tom; o menu acompanha."""
+        if self.folha: self.folha.cancelar()
         if rota!=self.origem_agenda:
             self.origem_agenda=None
         versao=self.versao_tela(rota)
@@ -514,6 +519,7 @@ class Aplicativo:
             self.neblina.tingir(pagina.cor)
             self.neblina.animar(1,0.07,self.trocar_tela,self)
             return
+        if self.neblina.opacidade>=1: self.neblina.tingir(pagina.cor)
         self.trocar_tela()
 
     def trocar_tela(self):
@@ -531,6 +537,9 @@ class Aplicativo:
             pagina.lift()
         self.tela_visivel=pagina
         self.preparando=False
+        if isinstance(self.folha,Folha): self.trazer_folha()
+        elif self.folha:
+            self.folha.lift();self.folha.posicionar()
         if anterior:
             if anterior in self.cache_telas.values():
                 anterior.place_forget()
@@ -566,6 +575,7 @@ class Aplicativo:
     def cabecalho(self,titulo,subtitulo='',voltar=None,acao=None,info=None,extra=None,modo=None):
         self.pagina.voltar=voltar
         topo=Frame(self.page);topo.pack(fill='x',pady=(0,6 if subtitulo else 14))
+        self.pagina.topo=topo
         topo.columnconfigure(1,weight=1)
         if voltar: IconButton(topo,'Voltar',voltar,'back').grid(row=0,column=0,padx=(0,10))
         acoes=Frame(topo);acoes.grid(row=0,column=2,sticky='e')
@@ -589,23 +599,55 @@ class Aplicativo:
         if subtitulo:
             texto(self.page,subtitulo,muted=True,size=12,justify='left',anchor='w',wraplength=800).pack(fill='x',padx=62 if voltar else 0,pady=(0,14))
 
-    def informacoes(self,titulo,dados=(),nota='',nome=''):
-        body=self.criar_popup(titulo)
-        if nome:
-            texto(body,nome,size=18,bold=True,anchor='center',justify='center',wraplength=680).pack(fill='x',pady=(0,18))
-        for rotulo,valor in dados:
-            linha=Frame(body);linha.pack(fill='x',pady=7)
-            linha.columnconfigure(0,weight=1,uniform='info')
-            linha.columnconfigure(1,weight=1,uniform='info')
-            texto(linha,rotulo,muted=True,wraplength=300).grid(row=0,column=0,sticky='w')
-            texto(linha,str(valor),bold=True,wraplength=340,justify='right',anchor='e').grid(row=0,column=1,sticky='e')
+    def informacoes(self,titulo,dados=(),nota='',ancora=None):
+        """Abre logo abaixo da âncora (o topo da página) e empurra o resto; o mesmo botão recolhe."""
+        ancora=ancora or self.pagina.topo
+        aberto=getattr(ancora,'informacoes',None)
+        ancora.informacoes=None
+        if aberto is not None and aberto.winfo_exists():
+            aberto.destroy()
+            if aberto.titulo==titulo: return
+        pai=ancora.master
+        fundo=str(getattr(pai,'surface_color',BG))
+        box=ancora.informacoes=Panel(pai,padding=12,margem=2,color=SURFACE if fundo==BG else tintas(fundo).botao)
+        box.titulo=titulo
+        def recolher():
+            ancora.informacoes=None
+            box.destroy()
+        corpo=box.body
+        corpo.columnconfigure(1,weight=1)
+        texto(corpo,titulo,size=15,bold=True).grid(row=0,column=0,columnspan=2,sticky='w')
+        IconButton(corpo,'Recolher',recolher,'close').grid(row=0,column=2,sticky='e')
+        largos=[]
+        curtos=all(len(str(valor))<60 for _,valor in dados)
+        for i,(rotulo,valor) in enumerate(dados,1):
+            texto(corpo,rotulo,muted=True,wraplength=190,justify='left').grid(row=i,column=0,sticky='nw',padx=(0,24),pady=5)
+            label=texto(corpo,str(valor),bold=curtos,justify='left')
+            label.grid(row=i,column=1,columnspan=2,sticky='w',pady=5)
+            largos.append((label,230))
         if nota:
-            texto(body,nota,muted=True,wraplength=680,justify='center',anchor='center').pack(fill='x',pady=(20,0))
-        return body
+            label=texto(corpo,nota,muted=True,justify='left')
+            label.grid(row=len(dados)+1,column=0,columnspan=3,sticky='w',pady=(10,4))
+            largos.append((label,10))
+        def quebrar(event):
+            for label,recuo in largos: label.configure(wraplength=max(160,min(760,event.width-recuo)))
+        corpo.bind('<Configure>',quebrar,add='+')
+        box.pack(fill='x',after=ancora,pady=(0,12))
+        self.janela.after_idle(self.mostrar_no_rolo,box)
+
+    def mostrar_no_rolo(self,widget):
+        """Rola só o necessário para o que acabou de abrir caber na tela."""
+        if not widget.winfo_exists(): return
+        self.janela.update_idletasks()
+        dono=self.folha if isinstance(self.folha,Folha) else self.pagina
+        canvas=dono.canvas
+        falta=widget.winfo_rooty()+widget.winfo_height()-canvas.winfo_rooty()-canvas.winfo_height()
+        folga=widget.winfo_rooty()-canvas.winfo_rooty()
+        if falta>0: canvas.yview_scroll(int(max(0,min(falta+12,folga-12))),'units')
 
     def ajuda_formulario(self,mensagem):
-        popup=self.popup
-        IconButton(popup.cabecalho,'Ajuda',lambda:messagebox.showinfo('Informações',mensagem,parent=popup),'info').grid(row=0,column=2)
+        topo=self.folha.cabecalho
+        IconButton(topo,'Ajuda',lambda:self.informacoes('Ajuda',nota=mensagem,ancora=topo),'info').grid(row=0,column=2)
 
     def painel(self,title=None,parent=None):
         area=Frame(parent or self.page)
@@ -617,7 +659,7 @@ class Aplicativo:
         if self.limpar_tela('inicio'): return
         hoje=date.today()
         periodo=self.periodo_inicio
-        topo=Frame(self.page);topo.pack(fill='x',pady=(0,12))
+        topo=self.pagina.topo=Frame(self.page);topo.pack(fill='x',pady=(0,12))
         tk.Label(topo,text='Visão geral',font=(fonte.SERIFA,30),bg=BG,fg=TEXT).pack(side='left')
         anos={hoje.year-1,hoje.year,hoje.year+1,periodo.year}
         for linha in self.banco.conexao.execute("""
@@ -778,7 +820,8 @@ class Aplicativo:
             self.tela_assinaturas.detalhes(ident)
 
     def nova_assinatura(self):
-        self.abrir_assinaturas()
+        if not hasattr(self,'tela_assinaturas'):
+            self.tela_assinaturas=TelaAssinaturas(self,mostrar=False)
         self.tela_assinaturas.editar()
 
     def voltar_detalhe(self,tipo,ident,padrao):
@@ -808,7 +851,7 @@ class Aplicativo:
         self.cabecalho('Compras parceladas',acao=('＋ Nova compra',self.nova_compra),info=self.sobre_compras,
             extra=('Ocultar compras quitadas' if self.mostrar_quitadas else 'Mostrar compras quitadas',
                 self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'),
-            modo=('compras',lambda:self.conteudo_compras(area,r),self.recarregar_home))
+            modo=('compras',lambda:self.conteudo_compras(area,r)))
         destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),
             f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos',
             notas=[(moeda(r['valor_vencido'])+' vencidos',True)] if r['valor_vencido'] else [])
@@ -877,8 +920,8 @@ class Aplicativo:
         self.salvar_preferencias()
         montar()
 
-    def alternador(self,topo,secao,montar,recarregar):
-        IconButton(topo,'Seus cartões',lambda:gerenciar_cartoes(self,lambda _=None:recarregar()),'card').pack(side='right',padx=(0,8))
+    def alternador(self,topo,secao,montar):
+        IconButton(topo,'Seus cartões',lambda:gerenciar_cartoes(self),'card').pack(side='right',padx=(0,8))
         AlternadorModo(topo,self.modo(secao),lambda m:self.definir_modo(secao,m,montar)).pack(side='right',padx=(0,10))
 
     def grupos_por_cartao(self,itens,resumir):
@@ -939,7 +982,7 @@ class Aplicativo:
 
     def avisar(self,mensagem,acao=None):
         self.fechar_aviso()
-        self.aviso=AvisoRapido(self.janela,mensagem,self.pagina.cor,acao)
+        self.aviso=AvisoRapido(self.janela,mensagem,BG if isinstance(self.folha,Folha) else self.pagina.cor,acao)
 
     def fechar_aviso(self):
         aviso,self.aviso=getattr(self,'aviso',None),None
@@ -999,29 +1042,112 @@ class Aplicativo:
         self.informacoes(f'{MESES[self.mes.month-1]} {self.mes.year}',[
             ('Parcelas',r['quantidade']),('Descontos',moeda(r['descontos'])),
             ('Atrasos anteriores',moeda(r['atrasados_anteriores']))],
-            'O resumo agrupa as parcelas pelo vencimento. Antecipações já quitadas contam no mês do vencimento original.')
+            'O resumo agrupa as parcelas pelo vencimento. Antecipações já quitadas contam no mês do vencimento original.',ancora=self.mensal_box)
 
     def trocar_mes(self,delta):
         year,month=divmod(self.mes.year*12+self.mes.month-1+delta,12)
         if 1<=year<=9999:
-            self.mes=date(year,month+1,1);self.atualizar_mes()
+            self.mudar_mes(date(year,month+1,1))
 
     def mes_atual(self):
-        self.mes=date.today().replace(day=1);self.atualizar_mes()
+        self.mudar_mes(date.today().replace(day=1))
 
-    def criar_popup(self,titulo,ao_fechar=None):
-        if self.popup and self.popup.winfo_exists(): self.popup.cancelar()
-        self.popup=Popup(self.janela,titulo,ao_fechar)
-        IconButton(self.popup.footer,'Fechar',self.popup.cancelar,'close').pack(side='left')
-        return self.popup.body
+    def mudar_mes(self,mes):
+        if mes==self.mes: return
+        self.mes=mes;self.atualizar_mes()
+        # As informações abertas acompanham o mês.
+        aberto=getattr(self.mensal_box,'informacoes',None)
+        if aberto is not None and aberto.winfo_exists(): self.sobre_mes()
 
-    def fechar_popup(self):
-        if self.popup and self.popup.winfo_exists(): self.popup.fechar()
-        self.popup=None
+    # ---- formulários dentro da janela ----
+    def abrir_folha(self,titulo,ao_fechar=None,voltar=None):
+        """Formulário no lugar da página, que fica guardada como estava."""
+        if self.folha: self.folha.cancelar()
+        self.fechar_aviso()
+        folha=self.folha=Folha(self,titulo,ao_fechar)
+        folha.voltar_para=voltar
+        # Montada por baixo da página, que continua à vista até a névoa cobrir as duas.
+        if self.tela_visivel: folha.lower(self.tela_visivel)
+        folha.place(x=0,y=0,relwidth=1,relheight=1)
+        if self.preparando or self.tela_visivel is None:
+            return folha.body  # trocar_tela a traz para a frente.
+        self.cancelar_transicao()
+        if self.janela.movimento_reduzido:
+            self.neblina.definir(0)
+            self.trazer_folha()
+        elif self.neblina.opacidade>=1:
+            self.transicao_job=self.janela.after(1,self.revelar_folha)
+        else:
+            self.neblina.tingir(BG)
+            self.neblina.animar(1,0.07,self.revelar_folha,self)
+        return folha.body
+
+    def trazer_folha(self):
+        self.folha.lift()
+        # Fora da tela, a página também sai da ordem do Tab.
+        self.tela_visivel.place_forget()
+        self.tingir_menu(BG)
+
+    def revelar_folha(self):
+        self.transicao_job=None
+        folha=self.folha
+        if not isinstance(folha,Folha): return
+        self.neblina.tingir(BG)
+        self.trazer_folha()
+        self.janela.update_idletasks()
+        if folha is not self.folha or not folha.winfo_exists(): return
+        def quadro(t):
+            if folha.winfo_exists(): folha.deslizar(round(56*(1-MOLA_FIRME(t))))
+        self.neblina.animar(0,0.30,None,self,quadro_extra=quadro)
+
+    def abrir_faixa(self,titulo,subtitulo='',nota=''):
+        """Ação curta no pé da página, sem cobrir a lista."""
+        if self.folha: self.folha.cancelar()
+        self.fechar_aviso()
+        self.folha=Faixa(self,titulo,subtitulo,nota)
+        return self.folha.body
+
+    def reservar_pe(self,altura):
+        """A página encolhe para a última linha não ficar presa atrás da faixa."""
+        if self.tela_visivel and self.tela_visivel.winfo_manager():
+            self.tela_visivel.place_configure(relheight=1,height=-altura)
+
+    def folha_fechada(self,folha):
+        if self.folha is folha: self.folha=None
+        pagina=self.tela_visivel
+        if pagina is None: return
+        if isinstance(folha,Faixa):
+            self.reservar_pe(0);return
+        pagina.place(x=0,y=0,relwidth=1,relheight=1)
+        if self.preparando: return
+        self.cancelar_transicao()
+        # Um deslize interrompido pela folha não deixa a página fora do lugar.
+        pagina.canvas.coords(pagina.item,0,0)
+        self.tingir_menu(pagina.cor)
+        if self.janela.movimento_reduzido:
+            self.neblina.definir(0);return
+        self.neblina.tingir(pagina.cor)
+        self.neblina.definir(1)
+        self.neblina.animar(0,0.22,None,self)
+
+    def fechar_folha(self):
+        if self.folha: self.folha.fechar()
+
+    def sair_da_folha(self):
+        """Voltar, X ou Esc: descarta (ou guarda o rascunho) e mostra de onde a pessoa veio."""
+        folha=self.folha
+        if not folha: return
+        folha.cancelar()
+        if folha.voltar_para: folha.voltar_para()
+        elif isinstance(folha,Folha): self.recarregar()
+
+    def edicao_descartada(self,retomar):
+        """Sair de uma edição não pergunta nada: avisa e deixa voltar com o que foi digitado."""
+        self.janela.after_idle(lambda:self.avisar('Alterações não salvas',('Retomar',retomar)))
 
     def erro(self,titulo,erro):
-        parent=self.popup if self.popup and self.popup.winfo_exists() else self.janela
-        messagebox.showwarning(titulo,str(erro),parent=parent)
+        if self.folha: self.folha.mostrar_erro(str(erro))
+        else: self.avisar(str(erro))
 
     def cor_nova(self):
         return sugerir(r['accent'] for r in (*self.banco.listar(),*self.assinaturas_banco.listar()))
@@ -1029,7 +1155,7 @@ class Aplicativo:
     def nova_compra(self):
         self.formulario_compra()
 
-    def formulario_compra(self,identificador=None):
+    def formulario_compra(self,identificador=None,digitado=None):
         c=next((c for c in self.banco.listar() if c['id']==identificador),None)
         self.editando_compra=identificador
         def rascunho():
@@ -1037,11 +1163,14 @@ class Aplicativo:
                 self.rascunho={k:e.get() for k,e in self.campos.items()}
                 # A data sugerida não é escolha: ao reabrir, volta a ser sugerida.
                 if not self.vencimento_escolhido: self.rascunho['primeiro_vencimento']=''
-        form=self.criar_popup('Editar compra' if c else 'Nova compra',rascunho)
-        for botao in self.popup.footer.winfo_children(): botao.destroy()
+                return
+            atual={k:e.get() for k,e in self.campos.items()}
+            if atual!=original: self.edicao_descartada(lambda:self.formulario_compra(identificador,atual))
+        form=self.abrir_folha('Editar compra' if c else 'Nova compra',rascunho)
         valores=dict(descricao=c['descricao'],data_compra=self.data(c['data_compra']),valor_base=valor_editavel(c['valor_base']),valor_total=valor_editavel(c['valor_total']),quantidade=str(c['quantidade']),primeiro_vencimento=self.data(c['primeiro_vencimento']),accent=c['accent']) if c else self.rascunho
         valores={**valores,'icone':c['icone'] if c else valores.get('icone',''),
             'cartao':c['cartao_id'] if c else valores.get('cartao','')}
+        if c and digitado: valores=digitado
         self.vencimento_escolhido=bool(valores.get('primeiro_vencimento'))
         if not self.vencimento_escolhido:
             valores={**valores,'primeiro_vencimento':date.today().strftime('%d/%m/%Y')}
@@ -1071,16 +1200,18 @@ class Aplicativo:
             for seletor in (campo.dia,campo.mes,campo.ano):
                 seletor.bind('<<ComboboxSelected>>',lambda e,escolha=campo is self.campos['primeiro_vencimento']:self.vencimento_do_cartao(escolha),add='+')
         self.campos['cartao'].combo.bind('<<ComboboxSelected>>',lambda e:self.vencimento_do_cartao(),add='+')
-        texto(grid,'Ícone',size=12,bold=True).grid(row=7,column=0,sticky='w',padx=(0,20),pady=10)
+        texto(grid,'Ícone',size=12,bold=True).grid(row=7,column=0,sticky='nw',padx=(0,20),pady=(22,10))
         self.campos['icone']=CampoIcone(grid,valores['icone'])
-        self.campos['icone'].grid(row=7,column=1,sticky='w',pady=10)
+        self.campos['icone'].grid(row=7,column=1,sticky='ew',pady=10)
         self.ajuda_formulario('Sem juros? Deixe o total com juros vazio.\nOs valores usam o formato 1.500,50.\nParcelas pagas são preservadas; alterações de valores ou prazo recalculam as pendentes.\nEscolha um ícone da biblioteca Phosphor. A coleção está disponível sem internet.')
         texto(grid,'Cor',size=12,bold=True).grid(row=8,column=0,sticky='w',padx=(0,20),pady=10)
         self.campos['accent']=CampoCor(grid,valores.get('accent') or self.cor_nova())
         self.campos['accent'].grid(row=8,column=1,sticky='ew',pady=10)
+        self.campos['icone'].bind('<<Abriu>>',lambda e:self.janela.after_idle(self.mostrar_no_rolo,self.campos['icone']))
         self.campos['accent'].ao_mudar(self.campos['icone'].pintar)
         if c: texto(form,'Alterar valores ou prazo recalcula apenas as parcelas pendentes.',muted=True,wraplength=680,justify='center').pack(anchor='center',pady=10)
-        Button(self.popup.footer,'Salvar compra' if c else 'Cadastrar compra',self.salvar,icon='check',primary=True).pack(anchor='center')
+        Button(self.folha.footer,'Salvar compra' if c else 'Cadastrar compra',self.salvar,icon='check',primary=True).pack(anchor='center')
+        original={k:e.get() for k,e in self.campos.items()} if not digitado else None
         self.campos['descricao'].focus_set()
 
     def vencimento_do_cartao(self,escolha=False,ajustar=True):
@@ -1109,7 +1240,7 @@ class Aplicativo:
             self.erro('Confira a compra',erro);return
         i=self.editando_compra
         if i is None: self.rascunho=self.padrao()
-        self.fechar_popup()
+        self.fechar_folha()
         self.compra(i) if i is not None else self.home()
 
     def compra(self,identificador):
@@ -1146,18 +1277,18 @@ class Aplicativo:
         dados.append(('Cartão',cartao_e_dia(self.banco.cartoes.listar(),c['cartao_id'])))
         if c['cancelada']: dados.append(('Reembolso registrado',moeda(c['reembolso'])))
         self.informacoes('Sobre a compra',dados,
-            'Os juros pagos são uma estimativa proporcional. Descontos reduzem primeiro os juros da parcela.',c['descricao'])
+            'Os juros pagos são uma estimativa proporcional. Descontos reduzem primeiro os juros da parcela.')
 
     def formulario_cancelamento(self):
         c=next(c for c in self.banco.listar() if c['id']==self.compra_id)
-        body=self.criar_popup('Atualizar reembolso' if c['cancelada'] else 'Cancelar compra')
         pago=sum(p['valor_pago'] or 0 for p in self.banco.parcelas(self.compra_id))
-        texto(body,f'Pago nesta compra: {moeda(pago)}',size=16,bold=True).pack(anchor='center',pady=10)
-        texto(body,'A compra permanece no histórico e deixa de gerar cobranças pendentes.'+('' if c['cancelada'] else '\nUma compra cancelada não pode ser reativada.'),muted=True,wraplength=680,justify='center').pack(anchor='center',pady=10)
-        form=Frame(body);form.pack(fill='x')
+        form=self.abrir_faixa('Atualizar reembolso' if c['cancelada'] else 'Cancelar compra',
+            f'{c["descricao"]} · {moeda(pago)} pagos até aqui',
+            'A compra está cancelada e continua no histórico.' if c['cancelada'] else
+            'A compra fica no histórico, sem cobranças pendentes. Não dá para reativar depois.')
         self.reembolso_status=choice_field(form,'Recebeu reembolso?',['Não','Sim'],'Sim' if c['reembolso'] else 'Não',0,0)
         self.reembolso_valor=field(form,'Valor reembolsado (R$)',valor_editavel(c['reembolso']),0,1)
-        Button(self.popup.footer,'Salvar reembolso' if c['cancelada'] else 'Cancelar compra',self.cancelar_compra,icon='check').pack(side='right')
+        Button(self.folha.footer,'Salvar reembolso' if c['cancelada'] else 'Cancelar compra',self.cancelar_compra,icon='check',primary=True).pack(side='right')
 
     def cancelar_compra(self):
         valor=self.reembolso_valor.get() if self.reembolso_status.get()=='Sim' else '0'
@@ -1166,7 +1297,7 @@ class Aplicativo:
             self.banco.cancelar(self.compra_id,valor)
         except (ValueError,sqlite3.Error) as erro:
             self.erro('Confira o cancelamento',erro);return
-        self.fechar_popup();self.compra(self.compra_id)
+        self.fechar_folha();self.compra(self.compra_id)
 
     def parcela(self,identificador):
         p=self.banco.parcela(identificador)
@@ -1204,34 +1335,46 @@ class Aplicativo:
         if identificador is not None: self.parcela_id=identificador
         p=self.banco.parcela(self.parcela_id)
         c=next(c for c in self.banco.listar() if c['id']==p['compra_id'])
-        body=self.criar_popup('Registrar pagamento')
-        texto(body,c['descricao'],size=16,bold=True,anchor='center',justify='center',wraplength=680).pack(fill='x')
-        texto(body,' · '.join(filter(None,(f'Parcela {p["numero"]} de {c["quantidade"]}','vencimento '+self.data(p['vencimento']),
-            '' if p['data_pagamento'] else quando(p['vencimento']).lower()))),muted=True,anchor='center').pack(fill='x',pady=(4,18))
-        form=Frame(body);form.pack(fill='x')
+        form=self.abrir_faixa('Registrar pagamento',c['descricao']+' · '+' · '.join(filter(None,(
+            f'Parcela {p["numero"]} de {c["quantidade"]}','vencimento '+self.data(p['vencimento']),
+            '' if p['data_pagamento'] else quando(p['vencimento']).lower()))),self.SEM_DESCONTO)
         self.pagamento_data=date_field(form,'Data do pagamento',date.today().strftime('%d/%m/%Y'),0,0)
-        self.pagamento_valor=field(form,'Valor pago (R$)',valor_editavel(p['valor']),0,1)
-        texto(body,'Um valor menor quita a parcela com desconto.',muted=True,wraplength=680,justify='center').pack(anchor='center',pady=20)
-        self.ajuda_formulario('Pagamento antes do vencimento é antecipação. Informe a data e o valor efetivamente pago. Um valor menor quita a parcela inteira com desconto.')
-        Button(self.popup.footer,'Registrar pagamento',self.pagar,primary=True).pack(side='right')
-        self.popup.bind('<Return>',lambda e:None if isinstance(e.widget,Button) else self.pagar())
+        self.pagamento_valor=field(form,'Valor (R$)',valor_editavel(p['valor']),0,1,width=14)
+        form.columnconfigure(1,uniform='')  # A data pede mais espaço que o valor.
+        form.columnconfigure(0,uniform='')
+        nota=self.folha.nota
+        def conferir(event=None):
+            """O desconto aparece enquanto se digita, no lugar de uma pergunta depois."""
+            try: desconto=p['valor']-self.ler_valor_pago()
+            except ValueError: desconto=0
+            nota.configure(text=f'Quita a parcela com desconto de {moeda(desconto)}.' if desconto>0 else self.SEM_DESCONTO)
+        self.pagamento_valor.bind('<KeyRelease>',conferir)
+        Button(self.folha.footer,'Registrar',self.pagar,primary=True).pack(side='right')
+        self.folha.ao_confirmar(self.pagar)
+        self.pagamento_valor.focus_set()
+
+    SEM_DESCONTO='Um valor menor quita a parcela com desconto.'
+
+    def ler_valor_pago(self):
+        valor=self.pagamento_valor.get().strip()
+        return 0 if valor in ('0','0,0','0,00') else dinheiro(valor)
 
     def pagar(self):
         p=self.banco.parcela(self.parcela_id)
         texto_valor=self.pagamento_valor.get().strip()
         try:
-            valor=0 if texto_valor in ('0','0,0','0,00') else dinheiro(texto_valor)
+            valor=self.ler_valor_pago()
             data=ler_data(self.pagamento_data.get())
             if data>date.today() or data.isoformat()<p['data_compra']: raise ValueError('O pagamento deve ocorrer entre a data da compra e hoje.')
             if valor>p['valor']: raise ValueError('Informe o valor previsto ou menor, com desconto.')
-            if valor<p['valor'] and not messagebox.askyesno('Quitar com desconto',f'Quitar por {moeda(valor)}, com desconto de {moeda(p["valor"]-valor)}?',parent=self.popup): return
             self.copia_de_seguranca()
             self.banco.pagar(p['id'],self.pagamento_data.get(),texto_valor)
         except (ValueError,sqlite3.Error,OSError) as erro:
             self.erro('Confira o pagamento',erro);return
-        self.fechar_popup();self.recarregar()
+        self.fechar_folha();self.recarregar()
         nome=next(c['descricao'] for c in self.banco.listar() if c['id']==p['compra_id'])
-        self.avisar(f'Parcela {p["numero"]} paga · {nome}',('Desfazer',lambda:self.reverter(p['id'])))
+        desconto=f' com desconto de {moeda(p["valor"]-valor)}' if valor<p['valor'] else ''
+        self.avisar(f'Parcela {p["numero"]} paga{desconto} · {nome}',('Desfazer',lambda:self.reverter(p['id'])))
 
     def reverter(self,identificador):
         """Desfaz pelo aviso o pagamento recém-registrado, sem nova confirmação."""
@@ -1242,29 +1385,35 @@ class Aplicativo:
         self.avisar('Pagamento desfeito')
 
     def desfazer(self):
-        if not messagebox.askyesno('Desfazer pagamento','Remover o registro e deixar esta parcela pendente?',parent=self.janela): return
-        try: self.banco.desfazer(self.parcela_id)
+        paga=self.banco.parcela(self.parcela_id)
+        try: self.banco.desfazer(paga['id'])
         except (ValueError,sqlite3.Error) as erro:
             self.erro('Pagamento',erro);return
-        self.parcela(self.parcela_id)
+        self.recarregar()
+        def refazer():
+            try: self.banco.refazer(paga)
+            except (ValueError,sqlite3.Error) as erro:
+                self.erro('Pagamento',erro);return
+            self.recarregar()
+        self.avisar('Pagamento desfeito',('Refazer',refazer))
 
     def formulario_vencimento(self):
         p=self.banco.parcela(self.parcela_id)
-        body=self.criar_popup('Alterar vencimento')
-        form=Frame(body);form.pack(fill='x')
+        form=self.abrir_faixa('Alterar vencimento',f'Parcela {p["numero"]} · vence em {self.data(p["vencimento"])}','Só esta parcela muda.')
         self.vencimento_campo=date_field(form,'Novo vencimento',self.data(p['vencimento']))
-        Button(self.popup.footer,'Salvar vencimento',self.vencimento).pack(side='right')
+        Button(self.folha.footer,'Salvar vencimento',self.vencimento,primary=True).pack(side='right')
+        self.folha.ao_confirmar(self.vencimento)
 
     def vencimento(self):
         try: self.banco.vencimento(self.parcela_id,self.vencimento_campo.get())
         except (ValueError,sqlite3.Error) as erro:
             self.erro('Confira o vencimento',erro);return
-        self.fechar_popup();self.parcela(self.parcela_id)
+        self.fechar_folha();self.parcela(self.parcela_id)
 
     def fechar(self):
         if self.transicao_job:
             self.janela.after_cancel(self.transicao_job)
-        self.fechar_popup();self.banco.fechar();self.janela.destroy()
+        self.banco.fechar();self.janela.destroy()
 
 
 if __name__=='__main__':

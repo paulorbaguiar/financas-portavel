@@ -7,7 +7,7 @@ from pathlib import Path
 import movimento as m
 from app import Aplicativo, tk
 from modelo import Banco
-from material_ui import Button, Popup, aplicar, tintas
+from material_ui import Button, aplicar, tintas
 
 
 class CurvasTests(unittest.TestCase):
@@ -131,19 +131,6 @@ class RelogioTests(unittest.TestCase):
         self.assertTrue(m.esperar_movimento(self.root))
         self.assertAlmostEqual(botao.escala_aplicada, botao.escala_alvo(), places=3)
         self.assertFalse(botao.find_withtag('onda'))
-        self.assertFalse(self.erros)
-
-    def test_popup_some_animado_e_libera_o_foco_na_hora(self):
-        popup = Popup(self.root, 'Teste')
-        self.root.update()
-        m.esperar_movimento(self.root)
-        self.assertIs(self.root.grab_current(), popup)
-        popup.cancelar()
-        self.assertIsNone(self.root.grab_current())
-        self.assertFalse(popup.winfo_exists())  # para o app, já fechou
-        popup.cancelar()  # segundo pedido é ignorado
-        self.assertTrue(m.esperar_movimento(self.root))
-        self.assertFalse(self.root.tk.call('winfo', 'exists', str(popup)))
         self.assertFalse(self.erros)
 
 

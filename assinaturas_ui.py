@@ -6,7 +6,6 @@ from editorial_ui import Abre, Lista, destaque, detalhes_em_lista
 from datetime import date
 import sqlite3
 from tkinter import ttk
-from avisos import messagebox
 from modelo import moeda, valor_editavel
 from assinaturas import PERIODOS, proximas
 from imagens import CampoImagem
@@ -27,7 +26,7 @@ class TelaAssinaturas:
         if a.limpar_tela('assinaturas'): return
         area=None
         a.cabecalho('Assinaturas',acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas,
-            modo=('assinaturas',lambda:self.conteudo(area),self.recarregar))
+            modo=('assinaturas',lambda:self.conteudo(area)))
         mensal,anual=self.banco.totais()
         registros=self.banco.listar()
         # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.
@@ -111,19 +110,19 @@ class TelaAssinaturas:
             ('Situação','Ativa' if r['ativa'] else 'Cancelada'),
             ('Primeira cobrança',date.fromisoformat(r['inicio']).strftime('%m/%Y')),
             ('Prioridade',r['prioridade'] or 'Não definida'),('Descrição',r['descricao'] or 'Sem descrição')],
-            'Meses sem o dia escolhido usam o último dia do mês. Cancelar ou reativar altera somente este controle local; o contrato deve ser gerenciado diretamente com o serviço.',r['nome'])
+            'Meses sem o dia escolhido usam o último dia do mês. Cancelar ou reativar altera somente este controle local; o contrato deve ser gerenciado diretamente com o serviço.')
 
-    def editar(self,identificador=None):
+    def editar(self,identificador=None,digitado=None):
         a=self.app
         self.identificador=identificador
         r=self.banco.obter(identificador) if identificador is not None else None
         def guardar():
-            if identificador is None:
-                self.rascunho={k:e.get() for k,e in self.campos.items()}
-                self.rascunho['tipo']=self.tipo.get()
-        body=a.criar_popup('Editar assinatura' if r else 'Nova assinatura',guardar)
-        for botao in a.popup.footer.winfo_children(): botao.destroy()
+            atual=self.digitado()
+            if identificador is None: self.rascunho=atual
+            elif atual!=original: a.edicao_descartada(lambda:self.editar(identificador,atual))
+        body=a.abrir_folha('Editar assinatura' if r else 'Nova assinatura',guardar)
         valores=dict(nome=r['nome'],valor=valor_editavel(r['valor']),dia=str(r['dia']),inicio=date.fromisoformat(r['inicio']).strftime('%m/%Y'),descricao=r['descricao'],prioridade=r['prioridade'],imagem=r['imagem'],tipo=r['tipo'],accent=r['accent'],cartao=r['cartao_id']) if r else self.rascunho or dict(nome='',valor='',dia='',inicio=date.today().strftime('%m/%Y'),descricao='',prioridade='',imagem=None,tipo='Mensal',accent='',cartao='')
+        if r and digitado: valores=digitado
         form=Frame(body);form.pack(fill='x')
         form.columnconfigure(0,minsize=210)
         form.columnconfigure(1,weight=1)
@@ -160,26 +159,31 @@ class TelaAssinaturas:
         texto(form,'Cartão (opcional)',size=12,bold=True).grid(row=9,column=0,sticky='w',padx=(0,20),pady=6)
         self.campos['cartao']=CampoCartao(form,a.banco.cartoes.listar(),valores.get('cartao'))
         self.campos['cartao'].grid(row=9,column=1,sticky='ew',pady=6)
-        Button(a.popup.footer,'Salvar assinatura',self.salvar,icon='check',primary=True).pack(anchor='center')
+        Button(a.folha.footer,'Salvar assinatura',self.salvar,icon='check',primary=True).pack(anchor='center')
+        original=None if digitado else self.digitado()
         self.campos['nome'].focus_set()
 
+    def digitado(self):
+        return {**{k:e.get() for k,e in self.campos.items()},'tipo':self.tipo.get()}
+
     def salvar(self):
-        campos={k:e.get() for k,e in self.campos.items()}
-        campos['tipo']=self.tipo.get()
+        campos=self.digitado()
         try: identificador=self.banco.salvar(campos,self.identificador)
         except (ValueError,sqlite3.Error) as erro:
             self.app.erro('Confira a assinatura',erro);return
         nova=self.identificador is None
         self.rascunho=None
-        self.app.fechar_popup()
+        self.app.fechar_folha()
         self.mostrar() if nova else self.detalhes(identificador)
 
     def alterar_situacao(self):
         r=self.banco.obter(self.identificador)
-        ativa=not r['ativa']
-        acao='Reativar' if ativa else 'Cancelar'
-        if not messagebox.askyesno(acao+' assinatura',f'{acao} {r["nome"]} no controle local?\nO contrato deve ser gerenciado diretamente com o serviço.',parent=self.app.janela):return
-        try:self.banco.definir_ativa(self.identificador,ativa)
-        except (ValueError,sqlite3.Error) as erro:
-            self.app.erro('Assinatura',erro);return
-        self.detalhes(self.identificador)
+        def definir(ativa):
+            try:self.banco.definir_ativa(r['id'],ativa)
+            except (ValueError,sqlite3.Error) as erro:
+                self.app.erro('Assinatura',erro);return False
+            self.app.recarregar()
+            return True
+        if definir(not r['ativa']):
+            self.app.avisar(f'{r["nome"]} '+('cancelada só aqui. O contrato é com o serviço' if r['ativa'] else 'reativada'),
+                ('Desfazer',lambda:definir(r['ativa'])))
