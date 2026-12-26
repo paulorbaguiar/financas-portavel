@@ -72,7 +72,7 @@ class FiltroPagamentosTests(unittest.TestCase):
         self.app.compra(self.pendente);self.root.update()
         self.app.lista_parcelas.botoes[2].invoke();self.root.update()
         self.assertEqual(self.app.parcela_id,parcelas[2]['id'])
-        self.assertEqual(self.app.popup.title(),'Registrar pagamento')
+        self.assertEqual(self.app.folha.title(),'Registrar pagamento')
         self.assertFalse(any(p['data_pagamento'] for p in self.banco.parcelas(self.pendente)))
         self.app.pagar();self.root.update()
         novas=self.banco.parcelas(self.pendente)

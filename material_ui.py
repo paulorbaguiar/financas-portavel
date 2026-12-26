@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageTk, ImageOps, ImageChops
 from acentos import contraste, tinta
 from formas import cantos, forma, repintar
 from icones_ui import desenhar, icone_da_acao
-from movimento import (tween, cubica, Mola, ENTRADA, SAIDA, PADRAO, MOLA_FIRME, LONGO,
+from movimento import (tween, cubica, Mola, ENTRADA, SAIDA, PADRAO, MOLA_FIRME,
                        misturar as misturar_cor, reduzido, palco, depois)
 
 # Paleta compartilhada: creme, tinta e acentos suaves.
@@ -332,7 +332,8 @@ class Letreiro(tk.Canvas):
 
 
 class Panel(tk.Canvas):
-    def __init__(self, parent, padding=24, color=SURFACE, **kwargs):
+    def __init__(self, parent, padding=24, color=SURFACE, margem=None, **kwargs):
+        self.margem = margem
         self.outer_color = fundo(parent)
         super().__init__(parent, bg=self.outer_color, highlightthickness=0, bd=0, **kwargs)
         # O frame retangular interno precisa ficar além do raio dos cantos.
@@ -366,7 +367,7 @@ class Panel(tk.Canvas):
         if (w,h)==self.last_size or w<=1 or h<=1:
             return
         self.last_size = (w, h)
-        margem=4 if h<=80 else 8
+        margem=self.margem if self.margem is not None else 4 if h<=80 else 8
         x,y=margem,margem
         direita,base=max(x,w-margem),max(y,h-margem)
         raio=min(22,(direita-x)/2,(base-y)/2)
@@ -728,94 +729,6 @@ class RolagemCanvas:
     def agendar_quadro(self):
         # Dá ao Tk uma passagem de pintura antes de contar o próximo intervalo.
         self.job=self.canvas.after(12,self.avancar)
-
-
-class Popup(tk.Toplevel):
-    def __init__(self,parent,titulo,ao_fechar=None):
-        super().__init__(parent)
-        self.withdraw()
-        self.title(titulo);self.configure(bg=BG)
-        self.transient(parent)
-        self.bind('<Map>',lambda e: barra_escura(self) if e.widget==self else None,add='+')
-        self.ao_fechar=ao_fechar
-        self.fechando=False
-        self.anterior=parent.focus_get()
-        width=min(840,self.winfo_screenwidth()-80)
-        self.initial_width=width
-        height=min(780,self.winfo_screenheight()-100)
-        self.max_height=height
-        self.geometry(f'{width}x{height}+{max(0,parent.winfo_rootx()+40)}+{max(0,parent.winfo_rooty()+30)}')
-        self.minsize(min(width,760),min(height,500))
-        self.footer=Frame(self,surface=SURFACE,padding=(24,12))
-        self.footer.pack(side='bottom',fill='x')
-        self.canvas=tk.Canvas(self,bg=BG,highlightthickness=0)
-        self.rolagem=RolagemCanvas(self.canvas)
-        scroll=Scrollbar(self,command=self.rolagem.comando,roda=self.rolagem.roda)
-        self.canvas.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y');self.canvas.pack(fill='both',expand=True)
-        self.body=Frame(self.canvas,padding=28)
-        window=self.canvas.create_window(0,0,window=self.body,anchor='nw')
-        self.body.bind('<Configure>',lambda e:self.canvas.configure(scrollregion=self.canvas.bbox('all')))
-        self.canvas.bind('<Configure>',lambda e:self.canvas.itemconfigure(window,width=e.width))
-        vincular_rolagem(self,self.rolar)
-        self.protocol('WM_DELETE_WINDOW',self.cancelar)
-        self.bind('<Escape>',lambda e:self.cancelar())
-        self.cabecalho=Frame(self.body)
-        self.cabecalho.pack(fill='x',pady=(0,22))
-        self.cabecalho.columnconfigure(0,minsize=52)
-        self.cabecalho.columnconfigure(1,weight=1)
-        self.cabecalho.columnconfigure(2,minsize=52)
-        texto(self.cabecalho,titulo,size=24,bold=True,anchor='center',justify='center',wraplength=560).grid(row=0,column=1,sticky='ew',pady=8)
-        self.exibir_job=self.after_idle(self.exibir)
-
-    def exibir(self):
-        self.exibir_job=None
-        if not self.winfo_exists(): return
-        # Dimensiona o formulário pelo conteúdo; o rodapé permanece fora da rolagem.
-        self.update_idletasks()
-        height=min(self.max_height,max(500,self.body.winfo_reqheight()+self.footer.winfo_reqheight()))
-        # Uma janela ainda oculta pode reportar 1 px; usamos a largura planejada.
-        width=max(self.initial_width,self.winfo_width())
-        parent=self.master
-        x=max(0,min(parent.winfo_rootx()+(parent.winfo_width()-width)//2,self.winfo_screenwidth()-width))
-        y=max(0,min(parent.winfo_rooty()+(parent.winfo_height()-height)//2,self.winfo_screenheight()-height-40))
-        self.geometry(f'{width}x{height}+{x}+{y}')
-        # Sobe 18 px com uma mola firme enquanto aparece.
-        aparecer(self,subir=18,duracao=LONGO,posicao=(x,y))
-        self.deiconify();barra_escura(self)
-        self.grab_set()
-
-    def rolar(self,event,*,pixels=None):
-        if event.widget.winfo_class()!='TCombobox':
-            self.rolagem.roda(event,pixels=pixels)
-        return 'break'
-
-    def cancelar(self):
-        if self.fechando: return
-        if self.ao_fechar: self.ao_fechar()
-        self.fechar()
-
-    def winfo_exists(self):
-        # Durante a saída animada a janela ainda existe para o Tk, mas para o app
-        # ela já fechou: um novo aviso não deve usá-la como janela-mãe.
-        return 0 if self.fechando else super().winfo_exists()
-
-    def fechar(self):
-        if self.fechando: return
-        if self.exibir_job:
-            self.after_cancel(self.exibir_job)
-            self.exibir_job=None
-        self.fechando=True
-        self.grab_release()
-        if self.anterior and self.anterior.winfo_exists(): self.anterior.focus_set()
-        visivel=self.state()!='withdrawn'
-        def destruir():
-            try: tk.Toplevel.destroy(self)
-            except tk.TclError: pass
-        if visivel and not reduzido(self):
-            sumir(self,destruir)
-        else:
-            destruir()
 
 
 class Scrollbar(tk.Canvas):

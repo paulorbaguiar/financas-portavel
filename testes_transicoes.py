@@ -110,16 +110,16 @@ class TransicoesTests(unittest.TestCase):
 
         self.app.nova_compra()
         self.root.update()
-        popup=self.app.popup
+        popup=self.app.folha
         popup.canvas.configure(scrollregion=(0,0,popup.canvas.winfo_width(),2000))
         antes=popup.canvas.canvasy(0)
         popup.body.event_generate('<TouchpadScroll>',delta=(-24&0xffff))
         self.assertEqual(popup.canvas.canvasy(0)-antes,24)
         self.assertFalse(self.erros)
 
-    def test_fechar_popup_antes_da_exibicao(self):
+    def test_fechar_folha_antes_da_exibicao(self):
         self.app.nova_compra()
-        self.app.fechar_popup()
+        self.app.fechar_folha()
         self.estabilizar()
         self.assertIsNone(self.root.grab_current())
         self.assertFalse(self.erros)
@@ -231,23 +231,22 @@ class TransicoesTests(unittest.TestCase):
         self.assertFalse(int(self.root.tk.call('winfo','ismapped',pop)))
         combo.set('07')
         self.assertEqual(combo.get(),'07')
-        self.app.fechar_popup();self.root.update()
+        self.app.fechar_folha();self.root.update()
         self.assertFalse(self.erros)
 
-    def test_hover_interrompido_e_janela_fade(self):
+    def test_hover_interrompido_em_formulario(self):
         self.app.nova_compra();self.root.update()
-        popup=self.app.popup
+        popup=self.app.folha
         botao=Button(popup.body,'Teste',lambda:None);botao.pack()
         self.root.update()
         for _ in range(12):
             botao.realcar(True);botao.realcar(False)
         limite=time.monotonic()+1
-        while (botao.movimento.job or popup._aparecer.job) and time.monotonic()<limite:
+        while botao.movimento.job and time.monotonic()<limite:
             self.root.update();time.sleep(0.005)
         self.assertEqual(botao.cor_atual,INSET)
-        self.assertAlmostEqual(popup.attributes('-alpha'),1,places=2)
         botao.realcar(True)
-        self.app.fechar_popup();self.root.update()
+        self.app.fechar_folha();self.root.update()
         self.assertFalse(self.erros)
 
     def test_bitmaps_compartilhados_na_mesma_janela(self):

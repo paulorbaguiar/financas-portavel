@@ -264,15 +264,15 @@ class ModoCartaoTests(unittest.TestCase):
         carrossel = self.app.carrossel_compras
         carrossel.ir_para(len(carrossel.grupos) - 1); self.esperar(.8)
         carrossel.acionar(carrossel.indice); self.esperar(.3)
-        self.assertEqual(self.app.popup.title(), 'Novo cartão')
+        self.assertEqual(self.app.folha.title(), 'Novo cartão')
 
         def descendentes(w):
             for filho in w.winfo_children():
                 yield filho
                 yield from descendentes(filho)
-        entrada = next(w for w in descendentes(self.app.popup.body) if w.winfo_class() == 'TEntry')
+        entrada = next(w for w in descendentes(self.app.folha.body) if w.winfo_class() == 'TEntry')
         entrada.delete(0, 'end'); entrada.insert(0, 'Viagens')
-        botao = [w for w in self.app.popup.footer.winfo_children()][-1]
+        botao = [w for w in self.app.folha.footer.winfo_children()][-1]
         botao.invoke(); self.esperar(1.5)
         novo = self.banco.cartoes.listar()[-1]
         self.assertEqual(novo['nome'], 'Viagens')

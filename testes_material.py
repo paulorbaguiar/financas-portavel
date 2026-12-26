@@ -32,10 +32,10 @@ class MaterialTests(unittest.TestCase):
         self.root.update()
         self.app.nova_compra()
         self.root.update()
-        self.assertGreaterEqual(self.app.popup.winfo_rootx(),self.root.winfo_rootx())
-        self.assertLessEqual(self.app.popup.winfo_rootx()+self.app.popup.winfo_width(),
+        self.assertGreaterEqual(self.app.folha.winfo_rootx(),self.root.winfo_rootx())
+        self.assertLessEqual(self.app.folha.winfo_rootx()+self.app.folha.winfo_width(),
                             self.root.winfo_rootx()+self.root.winfo_width())
-        self.app.popup.geometry('760x500')
+        self.root.geometry('760x560')
         self.root.update()
         for chave in ('data_compra','primeiro_vencimento'):
             seletor=self.app.campos[chave]
@@ -45,9 +45,9 @@ class MaterialTests(unittest.TestCase):
                 self.assertGreater(widget.winfo_height(),30)
                 self.assertLessEqual(widget.winfo_rootx()+widget.winfo_width(),
                                      seletor.winfo_rootx()+seletor.winfo_width())
-        footer=self.app.popup.footer
+        footer=self.app.folha.footer
         self.assertLessEqual(footer.winfo_rooty()+footer.winfo_height(),
-                            self.app.popup.winfo_rooty()+self.app.popup.winfo_height())
+                            self.app.folha.winfo_rooty()+self.app.folha.winfo_height())
         botao=next(w for w in descendentes(footer) if isinstance(w,Button) and 'Cadastrar' in w.text)
         self.assertTrue(botao.winfo_viewable())
 
@@ -70,7 +70,7 @@ class MaterialTests(unittest.TestCase):
         self.app.abrir_assinaturas()
         tela=self.app.tela_assinaturas
         tela.editar(j);self.root.update()
-        self.app.popup.geometry('760x500');self.root.update()
+        self.root.geometry('760x560');self.root.update()
         self.assertEqual(tuple(tela.campos['prioridade'].cget('values')),('Alta','Média','Baixa'))
         self.assertEqual(str(tela.campos['dia'].cget('state')),'readonly')
         tela.campos['valor'].delete(0,'end');tela.campos['valor'].insert(0,'25')

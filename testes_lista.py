@@ -41,7 +41,7 @@ class CartasTests(unittest.TestCase):
         antes=list(self.banco.conexao.iterdump())
         self.app.formulario_compra(self.id);self.root.update()
         self.app.campos['accent'].set('Menta')
-        self.app.popup.cancelar();self.root.update()
+        self.app.folha.cancelar();self.root.update()
         self.assertEqual(list(self.banco.conexao.iterdump()),antes)
         self.app.formulario_compra(self.id);self.root.update()
         self.app.campos['accent'].set('Lilás')

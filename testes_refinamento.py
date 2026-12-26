@@ -84,7 +84,7 @@ class RefinamentoTests(unittest.TestCase):
         i=self.b.salvar(self.base)
         self.app.home()
         self.app.pagar_proxima(i)
-        self.app.popup.cancelar()
+        self.app.folha.cancelar()
         self.assertFalse(any(p['data_pagamento'] for p in self.b.parcelas(i)))
         for _ in range(2):
             self.app.pagar_proxima(i)

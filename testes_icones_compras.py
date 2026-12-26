@@ -82,15 +82,15 @@ class IconesComprasTests(unittest.TestCase):
 
     def test_escolha_restaura_formulario_e_so_grava_ao_confirmar(self):
         self.preparar_ui()
-        popup=self.app.popup
+        folha=self.app.folha
         campo=self.app.campos['icone']
         campo.abrir();self.root.update()
-        dialogo=campo.dialogo
+        dialogo=campo.seletor
         dialogo.busca.set('mesa');self.root.update()
         self.assertIn('desk',[i['id'] for i in dialogo.resultados])
-        self.assertIs(self.root.grab_current(),dialogo)
         dialogo.escolher('desk');self.root.update()
-        self.assertIs(self.root.grab_current(),popup)
+        self.assertIsNone(campo.seletor)
+        self.assertIs(self.app.folha,folha)
         self.assertEqual(self.app.campos['descricao'].get(),self.campos['descricao'])
         self.assertEqual(self.banco.listar()[0]['icone'],'')
         self.app.salvar();self.root.update()
@@ -100,5 +100,5 @@ class IconesComprasTests(unittest.TestCase):
     def test_fechar_formulario_descarta_troca_de_icone(self):
         self.preparar_ui()
         self.app.campos['icone'].set('desk')
-        self.app.popup.cancelar();self.root.update()
+        self.app.folha.cancelar();self.root.update()
         self.assertEqual(self.banco.listar()[0]['icone'],'')

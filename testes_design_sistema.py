@@ -60,25 +60,23 @@ class DesignSistemaTests(unittest.TestCase):
             rota=self.app.chave_tela
             botao=next(w for w in descendentes(self.app.page) if isinstance(w,IconButton) and w.text=='Informações')
             botao.invoke();self.root.update()
-            self.assertEqual(self.app.popup.title(),titulo)
-            self.app.fechar_popup();self.root.update()
+            self.assertEqual(self.app.pagina.topo.informacoes.titulo,titulo)
+            self.assertIsNone(self.root.grab_current())
+            botao.invoke();self.root.update()  # o mesmo botão recolhe
+            self.assertIsNone(self.app.pagina.topo.informacoes)
             self.assertEqual(self.app.chave_tela,rota)
         self.assertEqual(list(self.banco.conexao.iterdump()),antes)
 
-    def test_ajuda_do_formulario_preserva_rascunho_e_modalidade(self):
+    def test_ajuda_do_formulario_abre_no_lugar_e_preserva_o_digitado(self):
         self.app.nova_compra();self.root.update()
         self.app.campos['descricao'].insert(0,'Rascunho que precisa continuar')
-        popup=self.app.popup
-        ajuda=next(w for w in descendentes(popup.cabecalho) if isinstance(w,IconButton))
-        def fechar_ajuda():
-            botoes=[w for w in descendentes(popup) if isinstance(w,Button) and w.text=='Entendi']
-            if botoes: botoes[0].invoke()
-            else: self.root.after(30,fechar_ajuda)
-        self.root.after(30,fechar_ajuda)
+        folha=self.app.folha
+        ajuda=next(w for w in descendentes(folha.cabecalho) if isinstance(w,IconButton) and w.text=='Ajuda')
         ajuda.invoke();self.root.update()
-        self.assertIs(self.app.popup,popup)
+        self.assertTrue(folha.cabecalho.informacoes.winfo_exists())
+        self.assertIs(self.app.folha,folha)
         self.assertEqual(self.app.campos['descricao'].get(),'Rascunho que precisa continuar')
-        self.assertIs(self.root.grab_current(),popup)
+        self.assertIsNone(self.root.grab_current())
 
     def test_cobrancas_compactas_mantem_gerenciamento_visivel(self):
         self.root.geometry('1200x860')

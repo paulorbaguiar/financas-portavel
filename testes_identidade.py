@@ -103,7 +103,7 @@ class IdentidadeTests(unittest.TestCase):
         campo.clicar(SimpleNamespace(x=campo.PASSO*1.5, y=campo.PASSO*.5))
         self.assertEqual(campo.get(), list(CORES)[1])
         self.assertEqual(icone.cor, viva(list(CORES)[1]))
-        self.app.fechar_popup()
+        self.app.fechar_folha()
 
 
 if __name__ == '__main__':

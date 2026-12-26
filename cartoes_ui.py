@@ -756,13 +756,11 @@ def nome_cartao(cartoes, identificador):
     return next((c['nome'] for c in cartoes if c['id'] == identificador), 'Sem cartão')
 
 
-def formulario_cartao(app, identificador=None, depois=None):
+def formulario_cartao(app, identificador=None, depois=None, voltar=None):
     """Cadastro e edição: nome, cor e uma prévia ao vivo do cartão."""
     banco = app.banco.cartoes
     r = banco.obter(identificador) if identificador is not None else None
-    corpo = app.criar_popup('Editar cartão' if r else 'Novo cartão')
-    for botao in app.popup.footer.winfo_children():
-        botao.destroy()
+    corpo = app.abrir_folha('Editar cartão' if r else 'Novo cartão', voltar=voltar)
     usadas = {c['cor'] for c in banco.listar()}
     estado = dict(nome=r['nome'] if r else '',
                   cor=r['cor'] if r else next((c for c in CORES_CARTAO if c not in usadas), 'Lavanda'))
@@ -827,6 +825,13 @@ def formulario_cartao(app, identificador=None, depois=None):
         amostras[nome] = amostra
         amostra.desenhar(nome == estado['cor'])
 
+    def concluir(novo):
+        app.fechar_folha()
+        if depois:
+            depois(novo)
+        if voltar:
+            voltar()
+
     def salvar():
         escolhido = dia.get() if dia.get().isdigit() else ''
         try:
@@ -836,9 +841,7 @@ def formulario_cartao(app, identificador=None, depois=None):
         except (ValueError, sqlite3.Error, OSError) as erro:
             app.erro('Confira o cartão', erro)
             return
-        app.fechar_popup()
-        if depois:
-            depois(novo)
+        concluir(novo)
 
     def excluir():
         compras, assinaturas = banco.uso(identificador)
@@ -849,16 +852,14 @@ def formulario_cartao(app, identificador=None, depois=None):
             partes.append(f'{assinaturas} assinatura' + ('s' if assinaturas > 1 else ''))
         aviso = (' e '.join(partes) + ' ficarão sem cartão.') if partes else 'Nenhuma compra ou assinatura usa este cartão.'
         from avisos import messagebox
-        if not messagebox.askyesno('Excluir cartão', f'Excluir {r["nome"]}?\n{aviso}', parent=app.popup):
+        if not messagebox.askyesno('Excluir cartão', f'Excluir {r["nome"]}?\n{aviso}', parent=app.janela):
             return
         banco.excluir(identificador)
-        app.fechar_popup()
-        if depois:
-            depois(None)
+        concluir(None)
 
     if r:
-        Button(app.popup.footer, 'Excluir cartão', excluir, icon='close').pack(side='left')
-    Button(app.popup.footer, 'Salvar cartão' if r else 'Cadastrar cartão', salvar, icon='check',
+        Button(app.folha.footer, 'Excluir cartão', excluir, icon='close').pack(side='left')
+    Button(app.folha.footer, 'Salvar cartão' if r else 'Cadastrar cartão', salvar, icon='check',
            primary=True).pack(anchor='center')
     pintar()
     campo.focus_set()
@@ -876,7 +877,7 @@ def confirmar_vencimento(app, impacto, dia):
     if vencidas:
         aviso += (f'\n{vencidas} dela{"s" if vencidas > 1 else ""} {"ficam" if vencidas > 1 else "fica"} '
                   f'vencida{"s" if vencidas > 1 else ""}, porque o dia {dia} já passou.')
-    if not messagebox.askyesno('Mudar vencimento', aviso, parent=app.popup):
+    if not messagebox.askyesno('Mudar vencimento', aviso, parent=app.janela):
         return False
     app.copia_de_seguranca('antes-vencimento')
     return True
@@ -908,12 +909,10 @@ class Amostra(tk.Canvas):
         self.movimento.iniciar(quadro, .2)
 
 
-def gerenciar_cartoes(app, depois=None):
+def gerenciar_cartoes(app):
     """Lista de cartões com uso, edição e cadastro."""
     banco = app.banco.cartoes
-    corpo = app.criar_popup('Seus cartões')
-    for botao in app.popup.footer.winfo_children():
-        botao.destroy()
+    corpo = app.abrir_folha('Seus cartões')
     cartoes = banco.listar()
     if not cartoes:
         texto(corpo, 'Nenhum cartão cadastrado.', muted=True).pack(anchor='center', pady=12)
@@ -931,8 +930,8 @@ def gerenciar_cartoes(app, depois=None):
         texto(textos, f'{compras} compra{"s" if compras != 1 else ""} · '
                       f'{assinaturas} assinatura{"s" if assinaturas != 1 else ""} · {c["cor"]}',
               muted=True).pack(anchor='w')
-        Button(linha, 'Editar', lambda i=c['id']: formulario_cartao(app, i, depois), icon='edit',
+        Button(linha, 'Editar', lambda i=c['id']: formulario_cartao(app, i, voltar=lambda: gerenciar_cartoes(app)), icon='edit',
                width=110).pack(side='right')
         tk.Frame(corpo, bg=EDGE, height=1).pack(fill='x')
-    Button(app.popup.footer, 'Novo cartão', lambda: formulario_cartao(app, None, depois), icon='plus',
+    Button(app.folha.footer, 'Novo cartão', lambda: formulario_cartao(app, voltar=lambda: gerenciar_cartoes(app)), icon='plus',
            primary=True).pack(anchor='center')

@@ -243,6 +243,15 @@ class Banco:
             # De volta ao aberto, a parcela segue o vencimento atual do cartão.
             alinhar(self.conexao, p['compra_id'])
 
+    def refazer(self, paga):
+        """Devolve a parcela ao registro que `desfazer` acabou de tirar, sem perder nada."""
+        atual = self.parcela(paga['id'])
+        if atual['cancelada'] or atual['data_pagamento']:
+            raise ValueError('Esta parcela mudou. Registre o pagamento novamente.')
+        with self.conexao:
+            self.conexao.execute('UPDATE parcelas SET data_pagamento=?, valor_pago=?, vencimento=? WHERE id=?',
+                                 (paga['data_pagamento'], paga['valor_pago'], paga['vencimento'], paga['id']))
+
     def vencimento(self, identificador, texto):
         p = self.parcela(identificador)
         if p['cancelada']:
