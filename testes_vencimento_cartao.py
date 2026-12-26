@@ -71,6 +71,23 @@ class RegraTests(unittest.TestCase):
         self.definir(10)
         self.assertEqual(self.datas(i)[0], '2026-02-10')
 
+    def test_trocar_o_dia_e_voltar_restaura_as_datas(self):
+        self.definir(28)
+        i = self.compra(data_compra='10/01/2026', primeiro_vencimento='28/01/2026')
+        antes = self.datas(i)
+        for _ in range(2):
+            self.definir(1)
+            self.assertEqual(self.datas(i)[0], '2026-02-01')
+            # Salvar a compra com a data empurrada na tela não apaga a escolha.
+            self.b.salvar({**self.campos, 'data_compra': '10/01/2026', 'primeiro_vencimento': '01/02/2026'}, i)
+            self.definir(28)
+            self.assertEqual(self.datas(i), antes)
+            self.assertEqual(self.primeiro(i), '2026-01-28')
+        # Um mês escolhido depois passa a ser o novo ponto de partida.
+        self.b.salvar({**self.campos, 'data_compra': '10/01/2026', 'primeiro_vencimento': '28/03/2026'}, i)
+        self.definir(1); self.definir(28)
+        self.assertEqual(self.primeiro(i), '2026-03-28')
+
     def test_primeira_paga_nao_empurra_as_outras(self):
         i = self.compra(data_compra='15/01/2026')
         self.b.pagar(self.b.parcelas(i)[0]['id'], '20/01/2026', '110')
@@ -200,6 +217,33 @@ class TelaTests(unittest.TestCase):
         self.assertEqual((c['primeiro_vencimento'], c['cartao_id']), (f'{date.today().year + 1}-06-10', self.cartao))
         self.app.parcela(self.b.parcelas(c['id'])[0]['id']); self.root.update()
         self.assertIn('O dia 10 vem do cartão Nubank.', self.textos(self.app.page))
+
+    def test_edicao_com_a_primeira_paga_mostra_o_dia_do_cartao(self):
+        i = self.b.salvar(dict(descricao='Monitor', data_compra='04/09/2026', valor_base='300', valor_total='',
+            quantidade='3', primeiro_vencimento='28/09/2026'))
+        self.b.pagar(self.b.parcelas(i)[0]['id'], '25/09/2026', '100')
+        self.app.formulario_compra(i); self.root.update()
+        campos = self.app.campos
+        venc = campos['primeiro_vencimento']
+        self.escolher(campos['cartao'].combo, 1)
+        self.assertEqual(venc.get(), '10/09/2026')
+        self.escolher(campos['cartao'].combo, 0)
+        self.assertEqual(venc.get(), '28/09/2026')
+        self.escolher(campos['cartao'].combo, 1)
+        self.app.salvar(); self.root.update()
+        self.assertEqual([p['vencimento'] for p in self.b.parcelas(i)], ['2026-09-28', '2026-10-10', '2026-11-10'])
+        self.assertEqual(self.b.listar()[0]['primeiro_vencimento'], '2026-09-28')
+        self.app.formulario_compra(i); self.root.update()
+        self.assertEqual(self.app.campos['primeiro_vencimento'].get(), '10/09/2026')
+
+    def test_edicao_tirando_o_cartao_volta_a_data_escolhida(self):
+        i = self.b.salvar(dict(descricao='Livro', data_compra='15/09/2026', valor_base='300', valor_total='',
+            quantidade='3', primeiro_vencimento='28/09/2026'))
+        self.app.formulario_compra(i); self.root.update()
+        self.escolher(self.app.campos['cartao'].combo, 1)
+        self.assertEqual(self.app.campos['primeiro_vencimento'].get(), '10/10/2026')
+        self.escolher(self.app.campos['cartao'].combo, 0)
+        self.assertEqual(self.app.campos['primeiro_vencimento'].get(), '28/09/2026')
 
     def test_mudar_o_dia_no_cartao_confirma_e_guarda_copia(self):
         ano = date.today().year + 1
