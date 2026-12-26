@@ -26,7 +26,7 @@ from icones_compras import CampoIcone, nome_icone
 from acentos import CampoCor, sugerir, viva
 from identidade_ui import Historico, inicial
 from editorial_ui import Abre, Lista, destaque, detalhes_em_lista, proxima_parcela
-from cartoes import CORES_CARTAO, fatura_sugerida, primeira_fatura
+from cartoes import CORES_CARTAO, fatura_sugerida, no_mes, primeira_fatura
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao, cartao_e_dia, formulario_cartao, gerenciar_cartoes, vence_no_dia
 from material_ui import BG, aplicar, texto, tintas, Button, Panel, Scrollbar, RolagemCanvas, IconButton, vincular_rolagem, Animacao, aparecer
 from abertura import Abertura, Marca
@@ -1174,6 +1174,11 @@ class Aplicativo:
         self.vencimento_escolhido=bool(valores.get('primeiro_vencimento'))
         if not self.vencimento_escolhido:
             valores={**valores,'primeiro_vencimento':date.today().strftime('%d/%m/%Y')}
+        # A conta do cartão parte da data escolhida; com a primeira paga, da que está no histórico.
+        self.primeira_paga=bool(c) and any(p['numero']==1 and p['data_pagamento'] for p in self.banco.parcelas(identificador))
+        self.vencimento_base=valores['primeiro_vencimento']
+        if c and not self.primeira_paga and self.vencimento_base==self.data(c['primeiro_vencimento']):
+            self.vencimento_base=self.data(c['primeiro_escolhido'] or c['primeiro_vencimento'])
         grid=Frame(form);grid.pack(fill='x')
         grid.columnconfigure(0,minsize=210)
         grid.columnconfigure(1,weight=1)
@@ -1199,7 +1204,7 @@ class Aplicativo:
         for campo in (self.campos['data_compra'],self.campos['primeiro_vencimento']):
             for seletor in (campo.dia,campo.mes,campo.ano):
                 seletor.bind('<<ComboboxSelected>>',lambda e,escolha=campo is self.campos['primeiro_vencimento']:self.vencimento_do_cartao(escolha),add='+')
-        self.campos['cartao'].combo.bind('<<ComboboxSelected>>',lambda e:self.vencimento_do_cartao(),add='+')
+        self.campos['cartao'].combo.bind('<<ComboboxSelected>>',lambda e:self.vencimento_do_cartao(trocou=True),add='+')
         texto(grid,'Ícone',size=12,bold=True).grid(row=7,column=0,sticky='nw',padx=(0,20),pady=(22,10))
         self.campos['icone']=CampoIcone(grid,valores['icone'])
         self.campos['icone'].grid(row=7,column=1,sticky='ew',pady=10)
@@ -1214,24 +1219,32 @@ class Aplicativo:
         original={k:e.get() for k,e in self.campos.items()} if not digitado else None
         self.campos['descricao'].focus_set()
 
-    def vencimento_do_cartao(self,escolha=False,ajustar=True):
+    def vencimento_do_cartao(self,escolha=False,ajustar=True,trocou=False):
         """O dia vem do cartão; a pessoa escolhe só o mês da primeira parcela."""
         self.vencimento_escolhido|=escolha
         campo=self.campos['primeiro_vencimento']
+        if escolha: self.vencimento_base=campo.get()
         cartao=next((k for k in self.banco.cartoes.listar() if str(k['id'])==self.campos['cartao'].get()),None)
         dia=cartao and cartao['vencimento']
         campo.dia.configure(state='disabled' if dia else 'readonly',style='Fixo.Pill.TCombobox' if dia else 'Pill.TCombobox')
         if not dia:
-            self.nota_vencimento.pack_forget();return
+            self.nota_vencimento.pack_forget()
+            # Sem o dia do cartão, volta a data da própria compra.
+            if trocou and self.vencimento_escolhido: campo.insert(0,self.vencimento_base)
+            return
         self.nota_vencimento.configure(text=f'{cartao["nome"]} {vence_no_dia(cartao)}. Escolha só o mês da primeira parcela.')
         self.nota_vencimento.pack(anchor='center',pady=(4,0))
-        # Com a primeira parcela paga, a data dela é histórico: não se mexe aqui.
-        paga=self.editando_compra is not None and any(p['numero']==1 and p['data_pagamento'] for p in self.banco.parcelas(self.editando_compra))
-        if paga or not ajustar: return
+        if not ajustar and not self.primeira_paga: return
         try:
             compra=ler_data(self.campos['data_compra'].get())
-            primeiro=primeira_fatura(compra,ler_data(campo.get()),dia) if self.vencimento_escolhido else fatura_sugerida(compra,dia)
+            if self.primeira_paga:
+                # A data dela é histórico: o mês não anda sozinho, só o dia mostrado é o do cartão.
+                base=ler_data(self.vencimento_base)
+                primeiro=no_mes(base.year,base.month,dia)
+            elif self.vencimento_escolhido: primeiro=primeira_fatura(compra,ler_data(self.vencimento_base),dia)
+            else: primeiro=fatura_sugerida(compra,dia)
         except ValueError: return
+        if escolha: self.vencimento_base=primeiro.strftime('%d/%m/%Y')
         campo.insert(0,primeiro.strftime('%d/%m/%Y'))
 
     def salvar(self):

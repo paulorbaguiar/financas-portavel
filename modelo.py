@@ -95,6 +95,9 @@ class Banco:
                 self.conexao.execute('ALTER TABLE compras ADD COLUMN reembolso INTEGER NOT NULL DEFAULT 0 CHECK(reembolso >= 0)')
             if 'icone' not in colunas:
                 self.conexao.execute("ALTER TABLE compras ADD COLUMN icone TEXT NOT NULL DEFAULT ''")
+            # A data que a pessoa escolheu, antes de o dia do cartão mexer nela. Vazia nas compras antigas.
+            if 'primeiro_escolhido' not in colunas:
+                self.conexao.execute('ALTER TABLE compras ADD COLUMN primeiro_escolhido TEXT')
             self.cartoes = Cartoes(self.conexao)
             for compra in self.listar():
                 if not self.parcelas(compra['id']):
@@ -102,7 +105,7 @@ class Banco:
 
     def salvar(self, campos, identificador=None):
         accent = validar_cor(campos.get('accent','Branco'))
-        campos = self.no_vencimento_do_cartao(campos, identificador)
+        campos, escolhido = self.no_vencimento_do_cartao(campos, identificador)
         valores = validar(campos)
         imagem = preparar_imagem(campos.get('imagem')) if 'imagem' in campos else None
         icone = validar_icone(campos['icone']) if 'icone' in campos else ''
@@ -119,6 +122,7 @@ class Banco:
                     self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
                 if 'cartao' in campos:
                     self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
+                self.conexao.execute('UPDATE compras SET primeiro_escolhido=? WHERE id=?',(escolhido,identificador))
                 alinhar(self.conexao, identificador)
                 return identificador
             anterior = self.conexao.execute('SELECT * FROM compras WHERE id=?', (identificador,)).fetchone()
@@ -164,26 +168,36 @@ class Banco:
                 self.conexao.execute('UPDATE compras SET icone=? WHERE id=?',(icone,identificador))
             if 'cartao' in campos:
                 self.conexao.execute('UPDATE compras SET cartao_id=? WHERE id=?',(cartao,identificador))
+            self.conexao.execute('UPDATE compras SET primeiro_escolhido=? WHERE id=?',(escolhido,identificador))
             alinhar(self.conexao, identificador)
             return identificador
 
     def no_vencimento_do_cartao(self, campos, identificador=None):
-        """Com cartão que tem dia, o primeiro vencimento informado só escolhe o mês."""
+        """Com cartão que tem dia, o primeiro vencimento informado só escolhe o mês.
+
+        Devolve os campos e a data escolhida, que sobrevive às trocas de dia do cartão.
+        """
         anterior = self.conexao.execute('SELECT * FROM compras WHERE id=?', (identificador,)).fetchone()
         cartao = ler_cartao(self.conexao, campos['cartao']) if 'cartao' in campos else anterior and anterior['cartao_id']
         dia = dia_do_cartao(self.conexao, cartao)
         if dia is None:
-            return campos
+            return campos, None
         try:
             compra, primeiro = ler_data(campos['data_compra']), ler_data(campos['primeiro_vencimento'])
         except ValueError:
-            return campos  # validar() explica qual data está errada
-        if (anterior and anterior['primeiro_vencimento'][:7] == primeiro.isoformat()[:7]
+            return campos, None  # validar() explica qual data está errada
+        escolhido, mes = primeiro, primeiro.isoformat()[:7]
+        if anterior:
+            antes = anterior['primeiro_escolhido'] or anterior['primeiro_vencimento']
+            # Salvar sem trocar o mês mantém a escolha, mesmo que o cartão a tenha empurrado.
+            if mes in (antes[:7], anterior['primeiro_vencimento'][:7]):
+                escolhido = date.fromisoformat(antes)
+        if (anterior and anterior['primeiro_vencimento'][:7] == mes
                 and any(p['numero'] == 1 and p['data_pagamento'] for p in self.parcelas(identificador))):
             primeiro = date.fromisoformat(anterior['primeiro_vencimento'])
         else:
-            primeiro = primeira_fatura(compra, primeiro, dia)
-        return {**campos, 'primeiro_vencimento': primeiro.strftime('%d/%m/%Y')}
+            primeiro = primeira_fatura(compra, escolhido, dia)
+        return {**campos, 'primeiro_vencimento': primeiro.strftime('%d/%m/%Y')}, escolhido.isoformat()
 
     def definir_imagem(self, identificador, dados):
         imagem = preparar_imagem(dados)

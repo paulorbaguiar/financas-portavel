@@ -53,11 +53,11 @@ def no_mes(ano, mes, dia, somar=0):
 
 
 def primeira_fatura(compra, mes, dia):
-    """Vencimento do cartão no mês escolhido, ou no seguinte se cair antes da compra."""
-    vence = no_mes(mes.year, mes.month, dia)
-    if vence < compra and (mes.year, mes.month) == (compra.year, compra.month):
-        vence = no_mes(mes.year, mes.month, dia, 1)
-    return vence
+    """Vencimento do cartão no mês escolhido, ou no primeiro possível se cair antes da compra."""
+    for vence in (no_mes(mes.year, mes.month, dia), no_mes(compra.year, compra.month, dia)):
+        if vence >= compra:
+            return vence
+    return no_mes(compra.year, compra.month, dia, 1)
 
 
 def fatura_sugerida(compra, dia):
@@ -75,11 +75,14 @@ def planejar(compra, parcelas, dia):
     """(primeiro vencimento, {id da parcela em aberto: vencimento}) no dia do cartão.
 
     Cada parcela fica no mês que o cronograma da compra lhe dá. Com a primeira já
-    paga, o primeiro vencimento é histórico e só marca o mês de partida.
+    paga, o primeiro vencimento é histórico e só marca o mês de partida. Sem isso, a
+    conta parte sempre da data escolhida para a compra, e não da última empurrada por um
+    dia de cartão: trocar o dia e voltar devolve as mesmas datas.
     """
     inicio = date.fromisoformat(compra['primeiro_vencimento'])
     if not any(p['numero'] == 1 and p['data_pagamento'] for p in parcelas):
-        inicio = primeira_fatura(date.fromisoformat(compra['data_compra']), inicio, dia)
+        escolhido = date.fromisoformat(compra['primeiro_escolhido'] or compra['primeiro_vencimento'])
+        inicio = primeira_fatura(date.fromisoformat(compra['data_compra']), escolhido, dia)
     return inicio.isoformat(), {
         p['id']: no_mes(inicio.year, inicio.month, dia, p['numero'] - 1).isoformat()
         for p in parcelas if not p['data_pagamento']}
@@ -93,7 +96,8 @@ def alinhar(conexao, compra_id):
         return
     parcelas = conexao.execute('SELECT * FROM parcelas WHERE compra_id=?', (compra_id,)).fetchall()
     primeiro, datas = planejar(compra, parcelas, dia)
-    conexao.execute('UPDATE compras SET primeiro_vencimento=? WHERE id=?', (primeiro, compra_id))
+    conexao.execute('''UPDATE compras SET primeiro_escolhido=COALESCE(primeiro_escolhido, primeiro_vencimento),
+        primeiro_vencimento=? WHERE id=?''', (primeiro, compra_id))
     conexao.executemany('UPDATE parcelas SET vencimento=? WHERE id=?', [(v, i) for i, v in datas.items()])
 
 
