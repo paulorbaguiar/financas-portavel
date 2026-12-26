@@ -665,6 +665,15 @@ def vincular_rolagem(widget, comando):
         widget.bind('<TouchpadScroll>', gesto, add='+')
 
 
+ASSENTAR = 0.12  # Segundos sem rolar para a lista contar como parada.
+
+
+def falta_assentar(widget):
+    """Quanto falta, em segundos, para a rolagem da janela contar como parada; 0 se já parou."""
+    ultima = getattr(widget._root(), '_ultima_rolagem', None)
+    return 0.0 if ultima is None else max(0.0, ultima + ASSENTAR - time.monotonic())
+
+
 class RolagemCanvas:
     """Uma posição de destino por área, inclusive para rodas de alta precisão."""
     def __init__(self, canvas, passo=64):
@@ -683,8 +692,12 @@ class RolagemCanvas:
             self.job=None
         self.fracao=0.0
 
+    def marcar(self):
+        self.canvas._root()._ultima_rolagem=time.monotonic()
+
     def comando(self,acao,valor,unidade=None):
         self.cancelar()
+        self.marcar()
         if acao=='moveto':
             self.canvas.yview_moveto(valor)
         else:
@@ -698,6 +711,7 @@ class RolagemCanvas:
         if (delta<0 and inicio<=0) or (delta>0 and fim>=1):
             self.cancelar()
             return None
+        self.marcar()
         atual=round(self.canvas.canvasy(0))
         if pixels is not None or abs(event.delta)<120:
             if self.job is not None:
@@ -720,6 +734,7 @@ class RolagemCanvas:
         atual=round(self.canvas.canvasy(0))
         falta=self.destino-atual
         if falta:
+            self.marcar()
             pixels=(1 if falta>0 else -1)*max(1,round(abs(falta)*0.35))
             self.canvas.yview_scroll(pixels,'units')
             novo=round(self.canvas.canvasy(0))
