@@ -39,14 +39,19 @@ class GeometriaTests(unittest.TestCase):
             self.assertEqual([f.chave for f in fa], [f.chave for f in fb])
             self.assertEqual([f.pontos for f in fa], [f.pontos for f in fb])
 
-    def test_comeca_so_com_o_ponto_e_mostra_o_leque_no_meio(self):
+    def test_abertura_curta_e_direta(self):
+        self.assertLess(logo.DURACAO, 1.6)
         c = logo.Coreografia(800, 600, medir)
-        self.assertEqual([f.chave for f in c.quadro(0.05)], ['placa'])
-        leque = [f.chave for f in c.quadro(1.85) if f.chave.startswith('cartao-')]
-        self.assertEqual(len(leque), 5)
+        # Já começa como placa (sem ponto minúsculo) e com os cartões guardados.
+        inicio = {f.chave: f for f in c.quadro(0.0)}
+        self.assertIn('placa', inicio)
+        self.assertFalse(any(k.startswith('cartao-') for k in inicio))
+        largura = lambda f: max(p[0] for p in f.pontos) - min(p[0] for p in f.pontos)
+        self.assertGreater(largura(inicio['placa']), c.lado * 0.5)
+        # Antes do voo, o logo completo e o nome com o ponto estão na tela.
         fim_cena = [f.chave for f in c.quadro(logo.FIM_CENA - 0.01)]
-        self.assertIn('ponto', fim_cena)
-        self.assertEqual(sum(k.startswith('cartao-') for k in fim_cena), 2)
+        for chave in ('placa', 'cartao-Lavanda', 'cartao-Rosa', 'carteira', 'fecho', 'ponto'):
+            self.assertIn(chave, fim_cena)
 
     def test_pousa_exatamente_no_destino(self):
         destino = {'marca': (50, 30, 30), 'nome': (150, 40, 24)}
@@ -57,7 +62,7 @@ class GeometriaTests(unittest.TestCase):
             self.assertEqual(formas[chave].pontos, forma.pontos)
         self.assertEqual(formas['letra-0'].tamanho, 24)
         self.assertAlmostEqual(c.cortina(logo.DURACAO), 0.0)
-        self.assertEqual(c.cortina(1.0), 1.0)
+        self.assertEqual(c.cortina(logo.FIM_CENA), 1.0)
 
     def test_png_do_logo(self):
         imagem = logo.logo_png(128)
@@ -97,7 +102,7 @@ class AberturaTkTests(unittest.TestCase):
         self.root.update()
         abertura.adiantar()
         esperar_movimento(self.root, limite=5)
-        self.assertLess(time.perf_counter() - inicio, logo.DURACAO - 1.5)
+        self.assertLess(time.perf_counter() - inicio, logo.DURACAO - 0.4)
 
     def test_reduzir_movimento_pula(self):
         self.root.movimento_reduzido = True

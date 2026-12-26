@@ -22,7 +22,7 @@ resultado.
 import math
 
 from cartoes import CORES_CARTAO
-from movimento import ENTRADA, MOLA_FIRME, PADRAO, SUAVE, misturar, mola, recuo
+from movimento import ENTRADA, PADRAO, SUAVE, misturar, mola, recuo
 
 FUNDO = '#222222'            # o mesmo BG do app (material_ui)
 MARFIM = CORES_CARTAO['Branco']
@@ -32,11 +32,8 @@ FONTE = 'Georgia'
 NOME = 'finanças'
 PX_POR_PONTO = 1.0           # Tk no macOS: 1 pt = 1 px. No X11/Windows, 96/72.
 
-# Ordem de desenho, de trás para frente. No leque os de fora ficam atrás; no
-# fim só Lavanda e Rosa continuam à vista, como no ícone.
-CARTOES = (
-    ('Céu', -40), ('Menta', 40), ('Pêssego', -20), ('Lavanda', 20), ('Rosa', 0),
-)
+# Ordem de desenho, de trás para frente: Lavanda atrás, Rosa na frente.
+CARTOES = ('Lavanda', 'Rosa')
 POSE_FINAL = {
     'Lavanda': (-0.04, -0.165, -10.0),
     'Rosa': (0.025, -0.105, -3.5),
@@ -47,28 +44,24 @@ RAIO_PLACA = 0.225
 CARTEIRA_CAIXA = (0.0, 0.085, 0.72, 0.43, 0.085)   # cx, cy, largura, altura, raio
 FECHO = (0.235, 0.09, 0.05)                        # cx, cy, raio
 CARTAO = (0.54, 0.34, 0.045)                       # largura, altura, raio (ISO 7810)
-PIVO = (0.0, 0.30)                                 # base do bolso: o leque gira daqui
 ESCONDIDO = (0.0, 0.12, 0.0)                       # cartão inteiro atrás da carteira
 
-# Linha do tempo (segundos).
-QUEDA = (0.00, 0.62)
-INFLAR = (0.48, 0.62)
-CARTEIRA_T = (0.86, 0.62)
-FECHO_T = (1.18, 0.38)
-LEQUE = (1.22, 0.72)
-RECOLHER = (1.98, 0.64)
-NOME_T = (2.18, 0.42)
-PERMANENCIA = 0.42
-SAIDA = 0.72
-FIM_CENA = 3.30              # início da saída
+# Linha do tempo (segundos). Curta e direta: ~1,4 s do primeiro quadro até o
+# logo pousar no cabeçalho. Tudo já nasce no lugar; só a escala, a cor e os
+# cartões se mexem antes do voo.
+ENTRAR = (0.00, 0.40)        # a placa cresce com mola e acende do fundo
+CARTEIRA_T = (0.06, 0.34)
+FECHO_T = (0.18, 0.26)
+CARTOES_T = (0.16, 0.38)     # Lavanda e Rosa sobem do bolso, um atrás do outro
+NOME_T = (0.20, 0.28)
+SAIDA = 0.48
+FIM_CENA = 0.92              # início do voo até o cabeçalho
 DURACAO = FIM_CENA + SAIDA
 
-_QUEDA = mola(.42, 1.5)
-_INFLAR = mola(.5, 1.25)
-_POP = mola(.55, 1.4)
-_LEQUE = mola(.48, 1.45)
-_RECOLHER = mola(.62, 1.15)
-_PONTO = mola(.38, 1.7)
+_ENTRAR = mola(.72, 1.15)
+_POP = mola(.6, 1.3)
+_CARTAO = mola(.5, 1.4)
+_PONTO = mola(.45, 1.6)
 
 
 def fase(t, inicio, duracao, curva=lambda x: x):
@@ -136,7 +129,7 @@ def marca(cx, cy, lado, cartoes=None, placa=1.0, carteira=1.0, fecho=1.0, squash
                             retangulo(cx, cy, lado_placa * sx, lado_placa * sy, raio * min(sx, sy)), MARFIM))
     poses = POSE_FINAL if cartoes is None else cartoes
     cw, ch, cr = CARTAO
-    for nome, _ in CARTOES:
+    for nome in CARTOES:
         pose = poses.get(nome)
         if pose is None:
             continue
@@ -191,39 +184,15 @@ class Coreografia:
 
     # ---- partes do quadro
     def _cartoes(self, t):
-        poses = {}
         hx, hy, ha = ESCONDIDO
-        px, py = PIVO
-        for ordem, (nome, angulo) in enumerate(CARTOES):
-            # Do centro para fora: Rosa primeiro, os de fora por último.
-            atraso = abs(angulo) / 20 * 0.055
-            k1 = fase(t, LEQUE[0] + atraso, LEQUE[1], _LEQUE)
-            if k1 <= 0:
+        poses = {}
+        for ordem, nome in enumerate(('Lavanda', 'Rosa')):
+            k = fase(t, CARTOES_T[0] + ordem * 0.06, CARTOES_T[1], _CARTAO)
+            if k <= 0:
                 continue
-            a = math.radians(angulo)
-            distancia = 0.80 - abs(angulo) / 40 * 0.08
-            fx, fy, fa = px + distancia * math.sin(a), py - distancia * math.cos(a), angulo
-            fim = POSE_FINAL.get(nome, ESCONDIDO)
-            k2 = fase(t, RECOLHER[0] + (4 - ordem) * 0.035, RECOLHER[1], _RECOLHER)
-            if k2 >= 1 and nome not in POSE_FINAL:
-                continue  # guardado de vez atrás da carteira
-            poses[nome] = (
-                hx + (fx - hx) * k1 + (fim[0] - fx) * k2,
-                hy + (fy - hy) * k1 + (fim[1] - fy) * k2,
-                ha + (fa - ha) * k1 + (fim[2] - fa) * k2,
-            )
+            fx, fy, fa = POSE_FINAL[nome]
+            poses[nome] = (lerp(hx, fx, k), lerp(hy, fy, k), lerp(ha, fa, k))
         return poses
-
-    def _queda(self, t):
-        """Posição vertical do ponto (fração do lado) e o achatamento do impacto."""
-        k = fase(t, QUEDA[0], QUEDA[1], _QUEDA)
-        y = -1.9 * (1 - k)
-        e = 0.004
-        v = (fase(t + e, QUEDA[0], QUEDA[1], _QUEDA) - fase(t - e, QUEDA[0], QUEDA[1], _QUEDA)) / (2 * e)
-        # Rápido para baixo estica; ao quicar (v < 0) achata.
-        esticar = max(-0.28, min(0.34, v * 0.085))
-        sy = 1 + esticar
-        return y, (1 / sy, sy)
 
     def _nome(self, t, cx, cy, tamanho, cor_final, progresso_saida):
         formas = []
@@ -231,65 +200,57 @@ class Coreografia:
         largura_total = self.medir(letras + '.', tamanho)
         x0 = cx - largura_total / 2
         for i, letra in enumerate(letras):
-            k = 1.0 if progresso_saida > 0 else fase(t, NOME_T[0] + i * 0.048, NOME_T[1], ENTRADA)
+            k = 1.0 if progresso_saida > 0 else fase(t, NOME_T[0] + i * 0.02, NOME_T[1], ENTRADA)
             if k <= 0:
                 continue
             x = x0 + self.medir(letras[:i], tamanho)
-            dy = (1 - k) * tamanho * 0.35
-            cor = misturar(self.fundo, cor_final, k)
-            formas.append(Forma(f'letra-{i}', 'texto', (x, cy + dy), cor, letra, tamanho))
-        inicio_ponto = NOME_T[0] + len(letras) * 0.048 + 0.05
-        k = 1.0 if progresso_saida > 0 else fase(t, inicio_ponto, 0.55, _PONTO)
+            dy = (1 - k) * tamanho * 0.25
+            formas.append(Forma(f'letra-{i}', 'texto', (x, cy + dy), misturar(self.fundo, cor_final, k),
+                                letra, tamanho))
+        inicio_ponto = NOME_T[0] + len(letras) * 0.02 + 0.04
+        k = 1.0 if progresso_saida > 0 else fase(t, inicio_ponto, 0.34, _PONTO)
         if k > 0:
             x = x0 + self.medir(letras, tamanho)
-            dy = -(1 - k) * tamanho * 2.6
+            dy = -(1 - k) * tamanho * 1.2
             formas.append(Forma('ponto', 'texto', (x, cy + dy), CORES_CARTAO['Rosa'], '.', tamanho))
         return formas
 
     def quadro(self, t):
         cx, cy = self.largura / 2, self.altura / 2
         lado = self.lado
-        # O grupo sobe para abrir espaço ao nome.
-        subida = fase(t, NOME_T[0] - 0.12, 0.6, MOLA_FIRME) * lado * 0.26
-        base_y = cy - subida + lado * 0.06
+        # Logo e nome já nascem centralizados como conjunto.
+        base_y = cy - self.tamanho_nome * 0.6
         nome_y = base_y + lado * 0.5 + self.tamanho_nome * 1.05
 
-        saida = fase(t, FIM_CENA, SAIDA * 0.82, PADRAO)
+        saida = fase(t, FIM_CENA, SAIDA * 0.85, PADRAO)
         if saida > 0:
             alvo = self.alvo()
             mx, my, ml = alvo['marca']
             nx, ny, nt = alvo['nome']
-            # O logo descreve um arco leve até o cabeçalho, não uma reta.
-            arco = math.sin(math.pi * saida) * lado * 0.12
-            cx_m = lerp(cx, mx, saida) - arco
-            cy_m = lerp(base_y, my, saida)
-            lado_m = lerp(lado, ml, saida)
-            k_nome = fase(t, FIM_CENA + 0.05, SAIDA * 0.8, PADRAO)
-            ncx = lerp(cx, nx, k_nome)
-            ncy = lerp(nome_y, ny, k_nome)
+            arco = math.sin(math.pi * saida) * lado * 0.08
+            formas = marca(lerp(cx, mx, saida) - arco, lerp(base_y, my, saida), lerp(lado, ml, saida))
+            k_nome = fase(t, FIM_CENA + 0.03, SAIDA * 0.85, PADRAO)
             tam = max(1, round(lerp(self.tamanho_nome, nt, k_nome)))
-            formas = marca(cx_m, cy_m, lado_m)
-            formas += self._nome(t, ncx, ncy, tam, self.tinta, saida)
+            formas += self._nome(t, lerp(cx, nx, k_nome), lerp(nome_y, ny, k_nome), tam, self.tinta, saida)
             return formas
 
-        # Antes da carteira existir, a placa é só o ponto que cai e infla.
-        y_queda, squash = self._queda(t)
-        inflar = fase(t, INFLAR[0], INFLAR[1], _INFLAR)
-        ponto = 0.14
-        placa = lerp(ponto, 1.0, inflar)
-        if inflar > 0:
-            # Achatamento some enquanto infla.
-            squash = (lerp(squash[0], 1, min(1, inflar * 2)), lerp(squash[1], 1, min(1, inflar * 2)))
+        entrar = fase(t, ENTRAR[0], ENTRAR[1], _ENTRAR)
+        # Começa a 55% do tamanho, então nunca há um "ponto" minúsculo.
+        placa = lerp(0.55, 1.0, entrar) if t > 0 else 0.55
         carteira = fase(t, CARTEIRA_T[0], CARTEIRA_T[1], _POP)
-        fecho = fase(t, FECHO_T[0], FECHO_T[1], lambda x: recuo(x, 2.4))
-        formas = marca(cx, base_y + y_queda * lado, lado, cartoes=self._cartoes(t),
-                       placa=placa, carteira=carteira, fecho=fecho, squash=squash)
+        fecho = fase(t, FECHO_T[0], FECHO_T[1], lambda x: recuo(x, 2.0))
+        formas = marca(cx, base_y, lado * placa, cartoes=self._cartoes(t),
+                       placa=1.0, carteira=carteira, fecho=fecho)
+        acender = fase(t, ENTRAR[0], ENTRAR[1] * 0.5, ENTRADA)
+        for forma in formas:
+            if forma.chave == 'placa':
+                forma.cor = misturar(self.fundo, forma.cor, acender)
         formas += self._nome(t, cx, nome_y, self.tamanho_nome, self.tinta, 0)
         return formas
 
     def cortina(self, t):
         """Altura (0..1) da cortina que sobe revelando o app na saída."""
-        return 1 - fase(t, FIM_CENA + 0.12, SAIDA - 0.12, SUAVE)
+        return 1 - fase(t, FIM_CENA + 0.06, SAIDA - 0.06, SUAVE)
 
 
 # --------------------------------------------------------------- Pillow
