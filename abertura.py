@@ -1,15 +1,13 @@
 """Abertura animada: o logo nasce, mostra os cartões e voa para o cabeçalho.
 
-Roteiro (cerca de 4 s; um clique ou qualquer tecla adianta para a saída):
+Roteiro curto (~1,4 s; um clique ou qualquer tecla adianta para o voo):
 
-1. Um ponto marfim cai do alto, estica na queda e achata ao quicar.
-2. O ponto infla com mola e vira a placa do ícone.
-3. A carteira grafite se desdobra a partir do fecho; o fecho dá um "clique".
-4. Cinco cartões da paleta saem do bolso em leque, do centro para fora, e
-   voltam; só Lavanda e Rosa ficam aparecendo, como no ícone.
-5. "finanças" surge letra a letra e o ponto final, Rosa, cai como o fecho caiu.
-6. Logo e nome voam em arco até o cabeçalho enquanto a cortina sobe e revela
-   o app; quando pousam, coincidem com a marca e o título de verdade.
+1. A placa marfim cresce com mola e acende do fundo; a carteira e o fecho
+   estalam no lugar logo em seguida.
+2. Lavanda e Rosa sobem do bolso, e "finanças." aparece junto, com o ponto
+   Rosa caindo por último.
+3. Logo e nome voam até o cabeçalho enquanto a cortina sobe e revela o app;
+   quando pousam, coincidem com a marca e o título de verdade.
 
 A geometria vem de ``logo.py``; o tempo, do relógio único de ``movimento.py``
 (até 120 Hz). Com "Reduzir movimento" a abertura não acontece.
