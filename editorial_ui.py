@@ -11,7 +11,7 @@ from formas import cantos, disco
 from icones_compras import foto_grande, validar_icone
 from modelo import quando
 from identidade_ui import ALERTA, Bolha, Parcelinhas, cortar, desenhar_parcelinhas
-from material_ui import BG, TEXT, MUTED, EDGE, INSET, Frame, Button, IconButton, Animacao, texto, fundo, tintas
+from material_ui import BG, TEXT, MUTED, EDGE, INSET, Frame, Button, IconButton, Animacao, texto, fundo, tintas, falta_assentar
 from movimento import Mola, na_janela, palco, reduzido, surgir_texto, tween, ENTRADA, PADRAO, quartica
 
 ROW_HOVER = '#2d2c29'
@@ -177,16 +177,29 @@ def cartao_de_linha(linha, cor, raio=18, arte=None):
     linha.cor_fundo = cor
     linha.cor_cartao = cor
     linha.configure(bg=cor)
+    linha.arte_dx = 0.0
+    desenhado = [None]
 
     def desenhar(event=None):
         w, h = tela.winfo_width(), tela.winfo_height()
+        # No Mac, rolar a página também gera <Configure> aqui, sem mudar o tamanho.
+        # Refazer a carta nessa hora era trabalho à toa e devolvia o ícone à borda.
+        if desenhado[0] == (w, h):
+            return
+        desenhado[0] = (w, h)
         tela.delete('all')
         if w > 2 and h > 2:
             tela.create_rectangle(0, 0, w, h, fill=linha.cor_fundo, outline='', width=0, tags='cartao')
             if arte:
                 arte(tela, w, h)
+                tela.move('arte', linha.arte_dx, 0)
             cantos(tela, 0, 0, w, h, raio, fora)
     tela.bind('<Configure>', desenhar)
+
+    def deslocar_arte(dx):
+        tela.move('arte', dx - linha.arte_dx, 0)
+        linha.arte_dx = dx
+    linha.deslocar_arte = deslocar_arte
 
     def pintar(nova):
         linha.cor_fundo = nova
@@ -629,14 +642,9 @@ def realce_de_linha(linha, fundos=None):
     linha.realcada = False
     base = linha.cor_cartao
     acesa = misturar(base, tintas(base).realce, .2)
-    andado = [0.0]
-
-    def deslocar(dx):
-        # O ícone sai um pouco mais da borda, na direção de quem vai abrir a compra.
-        linha.tela_cartao.move('arte', dx - andado[0], 0)
-        andado[0] = dx
-    mola = Mola(linha, 0.0, deslocar, rigidez=260, atrito=17)
-    linha.tela_cartao.bind('<Configure>', lambda e: andado.__setitem__(0, 0.0), add='+')
+    # O ícone sai um pouco mais da borda, na direção de quem vai abrir a compra.
+    mola = Mola(linha, 0.0, linha.deslocar_arte, rigidez=260, atrito=17)
+    espera = [None]
 
     def animar(ativo):
         if ativo == linha.realcada:
@@ -651,19 +659,34 @@ def realce_de_linha(linha, fundos=None):
         if hasattr(linha, 'abrir') and linha.abrir.winfo_exists():
             linha.abrir.empurrar(5 if ativo else 0)
 
+    def conferir():
+        espera[0] = None
+        if not linha.winfo_exists():
+            return
+        # Com a lista rolando, as cartas passam sob o ponteiro parado: só a que
+        # estiver nele quando a rolagem assentar responde.
+        falta = falta_assentar(linha)
+        if falta > 0:
+            agendar(falta)
+            return
+        x, y = linha.winfo_pointerxy()
+        alvo = linha.winfo_containing(x, y)
+        animar(alvo is not None and (alvo is linha or str(alvo).startswith(str(linha)+'.')))
+
+    def agendar(segundos):
+        if espera[0] is None:
+            espera[0] = linha.after(max(1, round(segundos*1000)), conferir)
+
     def entrou(event=None):
-        animar(True)
+        falta = falta_assentar(linha)
+        if falta > 0:
+            agendar(falta)
+        else:
+            animar(True)
 
     def saiu(event=None):
         # Passar para um filho também gera <Leave>; confirma onde o ponteiro está.
-        def conferir():
-            if not linha.winfo_exists():
-                return
-            x, y = linha.winfo_pointerxy()
-            alvo = linha.winfo_containing(x, y)
-            dentro = alvo is not None and (alvo is linha or str(alvo).startswith(str(linha)+'.'))
-            animar(dentro)
-        linha.after(12, conferir)
+        agendar(.012)
 
     for widget in (linha, *linha.winfo_children()):
         widget.bind('<Enter>', entrou, add='+')
