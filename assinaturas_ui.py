@@ -26,7 +26,7 @@ class TelaAssinaturas:
         if a.limpar_tela('assinaturas'): return
         area=None
         a.cabecalho('Assinaturas',acao=('＋ Nova assinatura',self.editar),info=self.sobre_assinaturas,
-            modo=('assinaturas',lambda:self.conteudo(area)))
+            modo=('assinaturas',lambda:self.conteudo(area),lambda:area))
         mensal,anual=self.banco.totais()
         registros=self.banco.listar()
         # O equivalente mensal inclui as frações de planos trimestrais, semestrais e anuais.

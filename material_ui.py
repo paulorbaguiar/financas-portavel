@@ -500,10 +500,16 @@ class Button(tk.Canvas):
         self.mola_x.ir(dx)
 
     def surgir(self, atraso=0.0):
-        """Entrada em pop: nasce pequeno e cresce até o tamanho com um quique."""
+        """Entrada em pop: espera escondido a vez da linha e assenta no tamanho."""
         if reduzido(self): return
-        self.mola.parar(0.2)
-        depois(self,atraso,lambda:self.mola.ir(self.escala_alvo(),rigidez=300,atrito=15))
+        self.mola.parar(0.82)
+        # O texto do botão não cresce junto: visível antes da hora, ficava solto na linha.
+        self.itemconfigure('all',state='hidden')
+        def entrar():
+            self.itemconfigure('conteudo',state='normal')
+            if hasattr(self,'surface_item'): self.pintar_superficie()
+            self.mola.ir(self.escala_alvo(),rigidez=320,atrito=22)
+        depois(self,atraso,entrar)
 
     def escala_alvo(self):
         if self.pressed: return 0.94

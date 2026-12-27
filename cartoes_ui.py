@@ -1,12 +1,14 @@
 """Modo cartão: carrossel de cartões planos e itens que descem em cascata do cartão ativo.
 
-Tudo é desenhado em um único Canvas e redesenhado a cada quadro enquanto há
-movimento; parado, o carrossel não consome nada. As posições vêm do tempo
-decorrido, então quadros atrasados não deixam a animação mais lenta.
+Tudo é desenhado em um único Canvas, no relógio de movimento.py; parado, o
+carrossel não consome nada. Cartões e linhas são peças que só se refazem quando
+mudam de tamanho ou cor: no resto do tempo, apenas andam.
 """
 import fonte
+import math
 import sqlite3
 import time
+from itertools import count
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -16,6 +18,7 @@ from acentos import tinta
 from cartoes import CORES_CARTAO
 from editorial_ui import misturar
 from formas import disco, forma
+from movimento import CURTO, PADRAO, existe, relogio
 from icones_compras import foto
 from icones_ui import desenhar
 from material_ui import BG, SURFACE, TEXT, MUTED, EDGE, Frame, Button, Combobox, Animacao, texto, fundo
@@ -27,6 +30,11 @@ SEM_DIA = 'Sem dia definido'
 
 def limitar(valor, minimo=0.0, maximo=1.0):
     return max(minimo, min(maximo, valor))
+
+
+def nivel(t):
+    """Opacidade em 48 degraus: invisível a olho nu, e quadros vizinhos reaproveitam as imagens."""
+    return round(t * 48) / 48
 
 
 def suave(t):
@@ -53,6 +61,17 @@ def fonte_cartao(canvas, tamanho, peso='normal'):
 
 
 def nome_que_cabe(canvas, nome, limite, tamanho):
+    """Medir texto é o mais caro de um cartão em movimento: cada resposta é guardada."""
+    cache = canvas.__dict__.setdefault('_nomes_cartao', {})
+    chave = (nome, int(limite), tamanho)
+    if chave not in cache:
+        if len(cache) > 600:
+            cache.clear()
+        cache[chave] = ajustar_nome(canvas, *chave)
+    return cache[chave]
+
+
+def ajustar_nome(canvas, nome, limite, tamanho):
     """Diminui o nome até caber ao lado do valor e, se ainda assim não couber, corta com reticências."""
     minimo = max(6, round(tamanho * .78))
     for t in range(tamanho, minimo - 1, -1):
@@ -109,7 +128,7 @@ def desenhar_cartao(canvas, cx, cy, largura, grupo, apagar=0.0, destaque=0.0):
         return
     secundaria = tom(misturar(tinta_cartao, base, .28))
     canvas.create_text(x1 + largura*.085, y1 + altura*.17, text=grupo.get('resumo', ''), anchor='w',
-                       fill=secundaria, font=(fonte.FAMILIA, px(12)))
+                       fill=secundaria, font=fonte_cartao(canvas, px(12)))
     canvas.create_text(x2 - largura*.085, y1 + altura*.17, text='finanças.', anchor='e',
                        fill=tom(tinta_cartao), font=(fonte.SERIFA, px(15), 'italic'))
     margem = largura * .085
@@ -160,6 +179,9 @@ class Carrossel(tk.Canvas):
         self.acumulado = 0.0
         self.ultimo_passo = 0.0
         self.job = None
+        self.ultimo_quadro = None
+        self.pecas = {}
+        self.contador = count()
         self.esperando = None
         self.altura = 0
         self.alvos = []
@@ -190,7 +212,7 @@ class Carrossel(tk.Canvas):
             return 1.0
         if inicio is None:
             return 0.0
-        agora = time.perf_counter() if agora is None else agora
+        agora = relogio(self).agora if agora is None else agora
         return limitar((agora - inicio - atraso) / duracao)
 
     def ao_mapear(self, event=None):
@@ -210,30 +232,36 @@ class Carrossel(tk.Canvas):
         self.esperando = self.after(20, conferir)
 
     def iniciar_entrada(self):
-        agora = time.perf_counter()
+        agora = relogio(self).agora
         self.entrada_t0 = agora
         for linha in self.linhas:
-            linha['t0'] = agora + .42
+            linha['t0'] = agora + .16
         self.animar()
 
     def encerrar(self, event=None):
         if event is not None and event.widget is not self:
             return
-        for job in (self.job, self.esperando):
-            if job:
-                self.after_cancel(job)
-        self.job = self.esperando = None
+        if self.esperando:
+            self.after_cancel(self.esperando)
+        self.esperando = None
+        if self.job is not None:
+            relogio(self).remover(self.job)
+        self.job = None
 
     def animar(self):
-        if self.job is None and self.winfo_exists():
-            self.job = self.after(1, self.quadro)
+        if self.job is None and existe(self):
+            self.job = relogio(self).adicionar(self.quadro)
 
-    def quadro(self):
-        self.job = None
-        if not self.winfo_exists():
-            return
-        if self.desenhar():
-            self.job = self.after(15, self.quadro)
+    def quadro(self, agora):
+        if not existe(self):
+            self.job = None
+            return False
+        dt = agora - (self.ultimo_quadro or agora)
+        movendo = self.desenhar(agora, dt)
+        self.ultimo_quadro = agora if movendo else None
+        if not movendo:
+            self.job = None
+        return movendo
 
     # ---- geometria ---------------------------------------------------
     VAO = 26          # espaço igual entre as bordas de cartões vizinhos
@@ -289,7 +317,7 @@ class Carrossel(tk.Canvas):
             self.linhas.append(dict(item=item, j=j, t0=inicio, saida=None, cor=cor_do_grupo(grupo)))
 
     def trocar_linhas(self):
-        agora = time.perf_counter()
+        agora = relogio(self).agora
         havia = False
         for linha in self.linhas:
             if linha['saida'] is None:
@@ -304,7 +332,7 @@ class Carrossel(tk.Canvas):
             return 'break'
         indice = max(0, min(len(self.grupos) - 1, indice))
         self.pos_origem = self.pos
-        self.pos_t0 = time.perf_counter()
+        self.pos_t0 = relogio(self).agora
         if indice != self.indice:
             self.indice = indice
             self.trocar_linhas()
@@ -333,9 +361,31 @@ class Carrossel(tk.Canvas):
             self.cortes[chave] = resultado
         return self.cortes[chave]
 
-    def desenhar(self):
-        agora = time.perf_counter()
-        self.delete('all')
+    def peca(self, chave, estado, x, y, pintar):
+        """Um cartão ou uma linha. Só é refeito se `estado` mudar; senão, apenas anda.
+        A posição é inteira, para as partes andarem juntas em vez de tremer entre si."""
+        x, y = round(x), round(y)
+        etiqueta, anterior, ox, oy = self.pecas.get(chave) or (f'peca{next(self.contador)}', None, x, y)
+        if anterior != estado:
+            self.delete(etiqueta)
+            pintar(x, y)
+            # O que acabou de ser desenhado é o único sem dono.
+            self.addtag_withtag(etiqueta, '!peca&&!solto')
+            self.addtag_withtag('peca', etiqueta)
+        else:
+            if (x, y) != (ox, oy):
+                self.move(etiqueta, x - ox, y - oy)
+            self.tag_raise(etiqueta)
+        self.pecas[chave] = (etiqueta, estado, x, y)
+        self.presentes.add(chave)
+
+    def soltar_desenho(self):
+        """O que foi desenhado fora das peças vale só para este quadro."""
+        self.addtag_withtag('solto', '!peca&&!solto')
+
+    def desenhar(self, agora, dt=0.0):
+        self.delete('solto')
+        self.presentes = set()
         self.alvos = []
         largura, cartao, altura_cartao, passo = self.medidas()
         centro_y, pontos_y, inicio_linhas = self.faixa()
@@ -367,8 +417,8 @@ class Carrossel(tk.Canvas):
                 apagar = suave(t)
                 w = largura_linha
             else:
-                atraso = min(j, 14) * .05 + max(0, j - 14) * .012
-                t = self.progresso(linha['t0'], .55, atraso, agora)
+                atraso = min(j, 14) * .035 + max(0, j - 14) * .012
+                t = self.progresso(linha['t0'], .45, atraso, agora)
                 if t < 1:
                     movendo = True
                 if t <= 0:
@@ -379,8 +429,12 @@ class Carrossel(tk.Canvas):
                 apagar = 1 - suave(limitar(t * 1.35))
                 w = cartao * .86 + (largura_linha - cartao * .86) * suave(t)
             restantes.append(linha)
-            x1 = meio - w/2 if w < largura_linha else x_linha
-            self.desenhar_linha(linha, x1, y, x1 + w, apagar, agora)
+            w = 2 * round(w/2)
+            x1 = round(meio - w/2 if w < largura_linha else x_linha)
+            apagar = nivel(apagar)
+            acesa = self.realce.get(('linha', id(linha)), 0.0)
+            self.peca(('linha', id(linha)), (w, apagar, acesa), x1, y,
+                      lambda x, y: self.desenhar_linha(linha, x, y, x + w, apagar, acesa))
             if linha['saida'] is None and apagar < .5 and not linha['item'].get('vazio'):
                 self.alvos.append(('linha', (x1, y, x1 + w, y + self.LINHA), linha))
         self.linhas = restantes[::-1]
@@ -388,7 +442,7 @@ class Carrossel(tk.Canvas):
             self.ajustar_altura()
 
         # 2. Indicadores: o do cartão ativo se alonga conforme ele chega ao centro.
-        aparecer = self.progresso(self.entrada_t0, .5, .3, agora)
+        aparecer = self.progresso(self.entrada_t0, .35, .15, agora)
         if len(self.grupos) > 1 and aparecer > 0:
             r, vao = 3.5, 9
             larguras = [2*r + 16 * max(0, 1 - abs(i - self.pos)) for i in range(len(self.grupos))]
@@ -403,6 +457,7 @@ class Carrossel(tk.Canvas):
                 x += wd + vao
 
         # 3. Cartões: a entrada faz cada um subir como bolha, com um leve bounce.
+        self.soltar_desenho()
         ordem = sorted(range(len(self.grupos)), key=lambda i: -abs(i - self.pos))
         for i in ordem:
             grupo = self.grupos[i]
@@ -410,13 +465,14 @@ class Carrossel(tk.Canvas):
             if abs(d) > 3.2:
                 continue
             s = self.escala(d)
-            atraso = abs(i - self.indice) * .085
-            t = self.progresso(self.entrada_t0, .78, atraso, agora)
+            atraso = abs(i - self.indice) * .05
+            t = self.progresso(self.entrada_t0, .55, atraso, agora)
             if t < 1:
                 movendo = True
-            p = elastico(t, 2.1) if t > 0 else 0
-            subida = (1 - p) * 150
-            s *= .55 + .45 * p
+            p = elastico(t, 1.3) if t > 0 else 0
+            subida = (1 - p) * 110
+            # Pouca escala: o texto só existe em tamanhos inteiros e, crescendo muito, anda aos degraus.
+            s *= .88 + .12 * p
             apagar = 1 - suave(limitar(t * 1.7))
             apagar = 1 - (1 - apagar) * (1 - .45 * min(1, abs(d)))
             # Além do vizinho, o cartão some em vez de ficar cortado pela borda.
@@ -425,25 +481,30 @@ class Carrossel(tk.Canvas):
                 continue
             chave_realce = ('cartao', i)
             erguer = self.realce.get(chave_realce, 0.0)
-            w = cartao * s
+            w = 2 * round(cartao * s / 2)
+            apagar = nivel(apagar)
             cx = meio + self.deslocamento(d, cartao)
             cy = centro_y + subida - 6 * erguer
             if cx + w/2 < -20 or cx - w/2 > largura + 20:
                 continue
             if 0 < t < 1:
                 self.bolhas(cx, centro_y + altura_cartao/2, w, cor_do_grupo(grupo), t)
-            sombra = misturar(SOMBRA, BG, max(apagar, .25 + .4 * min(1, abs(d))))
-            self.create_oval(cx - w*.42, cy + w/1.586/2 - 4 + 6*erguer, cx + w*.42,
-                             cy + w/1.586/2 + 12 + 4*erguer, fill=sombra, outline='')
-            desenhar_cartao(self, cx, cy, w, grupo, apagar, erguer)
+                self.soltar_desenho()
             h = w / 1.586
+            apagar_sombra = nivel(max(apagar, .25 + .4 * min(1, abs(d))))
+
+            def pintar(cx, cy):
+                self.create_oval(cx - w*.42, cy + h/2 - 4 + 6*erguer, cx + w*.42, cy + h/2 + 12 + 4*erguer,
+                                 fill=misturar(SOMBRA, BG, apagar_sombra), outline='')
+                desenhar_cartao(self, cx, cy, w, grupo, apagar, erguer)
+            self.peca(chave_realce, (w, apagar, apagar_sombra, erguer), cx, cy, pintar)
             self.alvos.append(('cartao', (cx - w/2, cy - h/2, cx + w/2, cy + h/2), i))
 
         # Setas laterais para quem prefere clicar.
         for direcao, existe in ((-1, self.indice > 0), (1, self.indice < len(self.grupos) - 1)):
             if not existe:
                 continue
-            aparecer = self.progresso(self.entrada_t0, .4, .45, agora)
+            aparecer = self.progresso(self.entrada_t0, .3, .25, agora)
             if aparecer <= 0:
                 continue
             # No meio do espaço livre entre a borda da janela e o cartão vizinho.
@@ -462,7 +523,7 @@ class Carrossel(tk.Canvas):
         for chave in set(self.realce) | ({self.sobre} if self.sobre else set()):
             alvo = 1.0 if chave == self.sobre else 0.0
             atual = self.realce.get(chave, 0.0)
-            novo = alvo if self.reduzido else atual + (alvo - atual) * .28
+            novo = alvo if self.reduzido else atual + (alvo - atual) * (1 - math.exp(-(dt or .007) / .07))
             if abs(novo - alvo) < .02:
                 novo = alvo
             else:
@@ -471,6 +532,9 @@ class Carrossel(tk.Canvas):
                 self.realce.pop(chave, None)
             else:
                 self.realce[chave] = novo
+        self.soltar_desenho()
+        for chave in self.pecas.keys() - self.presentes:
+            self.delete(self.pecas.pop(chave)[0])
         return movendo
 
     def pilula(self, x1, y1, x2, y2, cor):
@@ -486,14 +550,13 @@ class Carrossel(tk.Canvas):
             r = raio * (largura / 300) * (.6 + .6 * u)
             self.create_oval(x - r, y - r, x + r, y + r, outline=misturar(cor, BG, .2 + .8 * u), width=2)
 
-    def desenhar_linha(self, linha, x1, y, x2, apagar, agora):
+    def desenhar_linha(self, linha, x1, y, x2, apagar, acesa):
         item, cor = linha['item'], linha['cor']
         tom = lambda c: misturar(c, BG, apagar) if apagar > 0 else c
         if item.get('vazio'):
             self.create_text((x1 + x2)/2, y + self.LINHA/2, text=item['titulo'], fill=tom(MUTED),
                              font=(fonte.FAMILIA, -14))
             return
-        acesa = self.realce.get(('linha', id(linha)), 0.0)
         fundo_linha = misturar(cor, BG, .86 - .08 * acesa)
         forma(self, x1, y, x2, y + self.LINHA, 16, fill=tom(fundo_linha), outline='')
         meio = y + self.LINHA/2
@@ -635,7 +698,7 @@ class Carrossel(tk.Canvas):
 
 
 class AlternadorModo(tk.Canvas):
-    """Segmentado Lista | Cartões; a pílula desliza com um pequeno bounce."""
+    """Segmentado Lista | Cartões; a pílula desliza até o lado escolhido."""
     OPCOES = (('lista', 'Lista', 'list'), ('cartao', 'Cartões', 'card'))
 
     def __init__(self, parent, modo, ao_trocar):
@@ -686,8 +749,9 @@ class AlternadorModo(tk.Canvas):
             if self.winfo_exists():
                 self.desenhar()
         # A pílula começa a andar antes de a área trocar de conteúdo.
-        self.movimento.iniciar(lambda t: quadro(elastico(1 - (1 - t) ** (1/3), 1.4) if t < 1 else 1), .34)
-        self.after(30, lambda: self.ao_trocar(modo))
+        # Mesma duração da névoa sobre o conteúdo: a tela só para para montar com a pílula já no lugar.
+        self.movimento.iniciar(quadro, CURTO, curva=PADRAO)
+        self.ao_trocar(modo)
 
     def clicar(self, event):
         if 0 <= event.y <= self.winfo_height():

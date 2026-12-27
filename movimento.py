@@ -3,7 +3,8 @@
 Tudo que se move passa por aqui, para que cada efeito siga a mesma física:
 
 * ``Relogio``: um único ``after`` por janela avança todos os efeitos no mesmo
-  quadro (até 120 Hz, como as telas ProMotion). Parado, não agenda nada.
+  quadro (até 144 Hz). Parado, não agenda nada. O tempo
+  dele não corre durante uma travada: o movimento continua de onde estava.
 * Curvas cúbicas de Bézier (as mesmas do CSS) e uma mola analítica.
 * ``Mola``: física de verdade (massa, rigidez, atrito). Pode ser redirecionada
   no meio do caminho mantendo a velocidade, sem "pulos" quando o mouse sai e
@@ -25,7 +26,8 @@ MEDIO = 0.28
 LONGO = 0.42
 ENFASE = 0.62
 
-QUADRO_MS = 8  # ~120 Hz; o Tk entrega o que conseguir e o tempo real corrige.
+QUADRO = 1/144  # O monitor mais rápido em uso; o Tk entrega o que conseguir e o tempo decorrido corrige.
+SALTO = 0.034  # O máximo que o movimento avança de um quadro para o outro.
 
 
 # ---------------------------------------------------------------- curvas
@@ -172,7 +174,9 @@ class Relogio:
         self.tarefas = {}
         self.sequencia = 0
         self.job = None
-        self.agora = time.perf_counter()
+        self.batendo = False
+        self.proximo = 0.0
+        self.agora = self.real = time.perf_counter()
         root.bind('<Destroy>', self._destruir, add='+')
 
     def _destruir(self, event):
@@ -189,12 +193,22 @@ class Relogio:
         """passo(agora) -> True enquanto ainda houver movimento."""
         self.sequencia += 1
         self.tarefas[self.sequencia] = passo
-        if self.job is None:
-            try:
-                self.job = self.root.after(QUADRO_MS, self._bater)
-            except tk.TclError:
-                self.tarefas.clear()
+        # No meio de uma batida, quem agenda a próxima é ela mesma. Agendar aqui
+        # também abria um segundo relógio, e uma lista inteira entrando abria dezenas:
+        # juntos, não deixavam o Tk pintar a tela até a animação acabar.
+        if self.job is None and not self.batendo:
+            self.real = time.perf_counter()
+            self.proximo = self.real + QUADRO
+            self._agendar()
         return self.sequencia
+
+    def _agendar(self):
+        # Ao menos 1 ms livre entre dois quadros: é nele que o Tk pinta.
+        espera = max(1, round((self.proximo - time.perf_counter()) * 1000))
+        try:
+            self.job = self.root.after(espera, self._bater)
+        except tk.TclError:
+            self.tarefas.clear()
 
     def remover(self, chave):
         self.tarefas.pop(chave, None)
@@ -204,7 +218,12 @@ class Relogio:
 
     def _bater(self):
         self.job = None
-        self.agora = time.perf_counter()
+        self.batendo = True
+        inicio = time.perf_counter()
+        # Montar uma tela pode segurar o Tk por dezenas de quadros. Descontar esse tempo
+        # do movimento faria tudo saltar para perto do fim.
+        self.agora += min(SALTO, max(0.0, inicio - self.real))
+        self.real = inicio
         for chave, passo in list(self.tarefas.items()):
             if chave not in self.tarefas:
                 continue
@@ -220,11 +239,12 @@ class Relogio:
                     pass
             if not continuar:
                 self.tarefas.pop(chave, None)
+        self.batendo = False
         if self.tarefas:
-            try:
-                self.job = self.root.after(QUADRO_MS, self._bater)
-            except tk.TclError:
-                self.tarefas.clear()
+            # Conta a partir do horário previsto, não do fim do desenho: o ritmo fica
+            # constante mesmo com quadros de custos diferentes.
+            self.proximo = max(self.proximo + QUADRO, inicio)
+            self._agendar()
 
 
 def relogio(widget):
@@ -258,14 +278,15 @@ class Efeito:
 def tween(widget, duracao, aplicar, curva=PADRAO, atraso=0.0, ao_fim=None, imediato=True):
     """Chama aplicar(valor) de 0 até 1 seguindo a curva; ao_fim() ao terminar.
 
-    O progresso vem do tempo real: quadros atrasados não esticam o efeito.
+    O progresso vem do tempo do relógio: quadros atrasados não esticam o efeito,
+    e uma travada longa não o faz saltar.
     """
     if reduzido(widget) or duracao <= 0:
         aplicar(1.0)
         if ao_fim:
             ao_fim()
         return Efeito(widget, None)
-    inicio = time.perf_counter() + atraso
+    inicio = relogio(widget).agora + atraso
     if imediato and atraso <= 0:
         aplicar(curva(0.0))
 
@@ -318,7 +339,7 @@ class Mola:
             self.parar(self.alvo)
             return
         if not self.ativa:
-            self.ultimo = time.perf_counter()
+            self.ultimo = relogio(self.widget).agora
             self.chave = relogio(self.widget).adicionar(self._passo)
 
     def parar(self, valor=None):
@@ -459,6 +480,7 @@ def depois(widget, atraso, acao):
 def surgir_texto(widgets, atraso=0.0, duracao=0.34, curva=ENTRADA):
     """Textos nascem da cor do fundo até a própria cor (labels tk e ttk)."""
     alvos = []
+    pintadas = {}
     for w in widgets:
         try:
             opcao = 'foreground' if 'foreground' in w.keys() else 'fg'
@@ -479,7 +501,10 @@ def surgir_texto(widgets, atraso=0.0, duracao=0.34, curva=ENTRADA):
             try:
                 if w.winfo_exists():
                     fundo = w.cget('background') if opcao == 'foreground' else w.cget('bg')
-                    w.configure(**{opcao: misturar(str(fundo), final, t) if t < 1 else final})
+                    cor = misturar(str(fundo), final, t) if t < 1 else final
+                    if pintadas.get(w) != cor:  # No fim da curva, vários quadros têm a mesma cor.
+                        pintadas[w] = cor
+                        w.configure(**{opcao: cor})
             except tk.TclError:
                 pass
     return tween(alvos[0][0], duracao, aplicar, curva, atraso=atraso, imediato=False)

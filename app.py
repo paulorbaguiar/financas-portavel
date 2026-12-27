@@ -32,7 +32,7 @@ from material_ui import BG, aplicar, texto, tintas, Button, Panel, Scrollbar, Ro
 from abertura import Abertura, Marca
 from avisos_rapidos import AvisoRapido
 from folha import Folha, Faixa
-from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, tween, reduzido
+from movimento import palco, misturar as misturar_cor, MOLA_FIRME, PADRAO, SAIDA, ENTRADA, CURTO, cubica, tween, reduzido
 
 # Ordem das seções no menu: define para que lado a página nova desliza.
 ORDEM_SECOES = {'inicio':0,'home':1,'compra':1,'parcela':1,'assinaturas':2,'assinatura':2}
@@ -91,7 +91,7 @@ class TransicaoPagina(tk.Frame):
     def encerrar(self,event=None):
         if event is not None and event.widget is not self: return
         if self.job is not None:
-            self.after_cancel(self.job)
+            self.job.cancelar()
             self.job=None
         self.parar_brilho()
         if event is None:
@@ -144,18 +144,13 @@ class TransicaoPagina(tk.Frame):
 
     def revelar(self):
         self.lift()
-        inicio=time.perf_counter()
-        def quadro():
+        def fim():
             self.job=None
-            t=min(1,(time.perf_counter()-inicio)/0.22)
-            if t>=1:
-                self.parar_brilho()
-                self.place_forget()
-            else:
-                # Recolhe para a direita com desaceleração longa.
-                self.place_configure(relwidth=(1-t)**3)
-                self.job=self.after(8,quadro)
-        quadro()
+            self.parar_brilho()
+            self.place_forget()
+        # Recolhe para a direita com desaceleração longa.
+        self.job=tween(self,0.22,lambda t:self.place_configure(relwidth=1-t),cubica,ao_fim=fim)
+        if not self.job.ativo: self.job=None
 
 
 class Neblina:
@@ -167,6 +162,7 @@ class Neblina:
     """
     def __init__(self,area):
         self.area=area
+        self.topo=0  # A partir de que altura da área ela cobre.
         self.cor=BG
         self.opacidade=0.0
         self.janela=None
@@ -186,8 +182,8 @@ class Neblina:
 
     def posicionar(self):
         janela=self.criar()
-        a=self.area
-        janela.geometry(f'{max(1,a.winfo_width())}x{max(1,a.winfo_height())}+{a.winfo_rootx()}+{a.winfo_rooty()}')
+        a,topo=self.area,self.topo
+        janela.geometry(f'{max(1,a.winfo_width())}x{max(1,a.winfo_height()-topo)}+{a.winfo_rootx()}+{a.winfo_rooty()+topo}')
 
     def tingir(self,cor):
         """A névoa já vem na cor da página que vai revelar."""
@@ -211,29 +207,20 @@ class Neblina:
             # Sem foco: o teclado continua na janela principal.
             janela.lift(self.area.winfo_toplevel())
 
-    def animar(self,destino,duracao,depois,app,quadro_extra=None):
-        """Usa transicao_job do app, para uma navegação nova interromper o fade.
+    def animar(self,destino,duracao,depois=None,quadro_extra=None):
+        """Devolve o efeito, que pode ser cancelado no meio.
 
         quadro_extra(t) recebe o progresso bruto (0..1) do mesmo relógio: o
         deslize da página nova anda exatamente junto com a névoa.
         """
         origem=self.opacidade
-        inicio=time.perf_counter()
-        def quadro():
-            app.transicao_job=None
-            if not self.area.winfo_exists():
-                return
-            t=min(1,(time.perf_counter()-inicio)/duracao)
+        def quadro(t):
             # Saída rápida e entrada que desacelera longamente.
             curva=t*t*(3-2*t) if destino>origem else 1-(1-t)**3
             self.definir(origem+(destino-origem)*curva)
             if quadro_extra:
                 quadro_extra(t)
-            if t<1:
-                app.transicao_job=app.janela.after(8,quadro)
-            elif depois:
-                depois()
-        quadro()
+        return tween(self.area,duracao,quadro,lambda t:t,ao_fim=depois)
 
 
 class Aplicativo:
@@ -275,6 +262,8 @@ class Aplicativo:
         self.area_paginas=tk.Frame(janela,bg=BG)
         self.area_paginas.pack(fill='both',expand=True)
         self.neblina=Neblina(self.area_paginas)
+        self.veu=Neblina(self.area_paginas)  # A névoa que troca só o conteúdo (lista ou cartões).
+        self.troca_modo=self.efeito_veu=None
         self.cortina=TransicaoPagina(self.area_paginas)
         self.pagina=None
         vincular_rolagem(janela,self.rolar)
@@ -436,11 +425,20 @@ class Aplicativo:
     def cancelar_transicao(self,event=None):
         if event is not None and event.widget != self.janela: return
         if self.transicao_job:
-            self.janela.after_cancel(self.transicao_job)
+            if isinstance(self.transicao_job,str): self.janela.after_cancel(self.transicao_job)
+            else: self.transicao_job.cancelar()
             self.transicao_job=None
+
+    def enevoar(self,destino,duracao,depois=None,quadro_extra=None):
+        """A névoa das páginas ocupa transicao_job, para uma navegação nova a interromper."""
+        def fim():
+            self.transicao_job=None
+            if depois: depois()
+        self.transicao_job=self.neblina.animar(destino,duracao,fim,quadro_extra)
 
     def limpar_tela(self,rota,cor=BG):
         """`cor`: a página inteira nesse tom; o menu acompanha."""
+        self.concluir_troca()
         if self.folha: self.folha.cancelar()
         if rota!=self.origem_agenda:
             self.origem_agenda=None
@@ -517,7 +515,7 @@ class Aplicativo:
         if self.cortina.winfo_manager() and self.neblina.opacidade<1:
             # Primeiro a tela atual se dissolve no fundo; a troca acontece encoberta.
             self.neblina.tingir(pagina.cor)
-            self.neblina.animar(1,0.07,self.trocar_tela,self)
+            self.enevoar(1,0.09,self.trocar_tela)
             return
         if self.neblina.opacidade>=1: self.neblina.tingir(pagina.cor)
         self.trocar_tela()
@@ -565,7 +563,7 @@ class Aplicativo:
                     # Mola firme: chega com um assentamento quase imperceptível.
                     resto=1-MOLA_FIRME(t)
                     canvas.coords(item,round(dx*resto),round(dy*resto))
-            self.neblina.animar(0,0.30 if quadro else 0.22,None,self,quadro_extra=quadro)
+            self.enevoar(0,0.30 if quadro else 0.22,quadro_extra=quadro)
         elif anterior is None and self.abrindo:
             # A primeira página entra em cascata quando a cortina da abertura sobe.
             self.pagina_em_espera=pagina
@@ -851,7 +849,7 @@ class Aplicativo:
         self.cabecalho('Compras parceladas',acao=('＋ Nova compra',self.nova_compra),info=self.sobre_compras,
             extra=('Ocultar compras quitadas' if self.mostrar_quitadas else 'Mostrar compras quitadas',
                 self.alternar_quitadas,'eye' if self.mostrar_quitadas else 'eye-closed'),
-            modo=('compras',lambda:self.conteudo_compras(area,r)))
+            modo=('compras',lambda:self.conteudo_compras(area,r),lambda:area))
         destaque(self.page,'Saldo das parcelas em aberto',moeda(r['saldo']),
             f'{r["pendentes"]} parcelas pendentes · {moeda(r["pago"])} pagos',
             notas=[(moeda(r['valor_vencido'])+' vencidos',True)] if r['valor_vencido'] else [])
@@ -920,9 +918,36 @@ class Aplicativo:
         self.salvar_preferencias()
         montar()
 
-    def alternador(self,topo,secao,montar):
+    def trocar_modo(self,secao,modo,montar,area):
+        """Lista e cartões trocam sob uma névoa que cobre só o conteúdo, enquanto a
+        pílula do seletor anda. Montar trava a tela por alguns quadros: isso acontece
+        com tudo coberto e parado, e só depois o conteúdo novo entra."""
+        self.concluir_troca()
+        pagina=self.tela_visivel
+        if self.janela.movimento_reduzido or pagina is not self.pagina or self.folha:
+            self.definir_modo(secao,modo,montar);return
+        self.veu.topo=max(0,area.winfo_rooty()-self.area_paginas.winfo_rooty())
+        def trocar():
+            self.troca_modo=None
+            self.definir_modo(secao,modo,montar)
+            self.janela.update_idletasks()
+            self.efeito_veu=self.veu.animar(0,0.24)
+        self.veu.tingir(pagina.cor)
+        self.troca_modo=trocar
+        self.efeito_veu=self.veu.animar(1,CURTO,trocar)
+
+    def concluir_troca(self):
+        """Uma navegação ou outro clique no meio da troca: o conteúdo pedido entra já."""
+        if self.efeito_veu:
+            self.efeito_veu.cancelar();self.efeito_veu=None
+        if self.troca_modo:
+            self.troca_modo()
+            self.efeito_veu.cancelar();self.efeito_veu=None
+        self.veu.definir(0)
+
+    def alternador(self,topo,secao,montar,area):
         IconButton(topo,'Seus cartões',lambda:gerenciar_cartoes(self),'card').pack(side='right',padx=(0,8))
-        AlternadorModo(topo,self.modo(secao),lambda m:self.definir_modo(secao,m,montar)).pack(side='right',padx=(0,10))
+        AlternadorModo(topo,self.modo(secao),lambda m:self.trocar_modo(secao,m,montar,area())).pack(side='right',padx=(0,10))
 
     def grupos_por_cartao(self,itens,resumir):
         """itens: (cartao_id, dados da linha). Cartões cadastrados, depois os sem cartão e o de cadastro."""
@@ -948,7 +973,7 @@ class Aplicativo:
             formulario_cartao(self,grupo.get('id'),lambda novo:(memoria.__setitem__(secao,('cartao',novo)) if novo else None,recarregar()))
         carrossel=Carrossel(area,grupos,ativo=memoria.get(secao),
             ao_mudar=lambda chave:memoria.__setitem__(secao,chave) if chave!='novo' else None,abrir_cartao=abrir,vazio=vazio,
-            pronto=lambda:self.tela_visivel is pagina and self.neblina.opacidade<.35)
+            pronto=lambda:self.tela_visivel is pagina and self.neblina.opacidade<.35 and self.veu.opacidade<.6)
         carrossel.pack(fill='x',pady=(4,0))
         return carrossel
 
@@ -1062,6 +1087,7 @@ class Aplicativo:
     # ---- formulários dentro da janela ----
     def abrir_folha(self,titulo,ao_fechar=None,voltar=None):
         """Formulário no lugar da página, que fica guardada como estava."""
+        self.concluir_troca()
         if self.folha: self.folha.cancelar()
         self.fechar_aviso()
         folha=self.folha=Folha(self,titulo,ao_fechar)
@@ -1079,7 +1105,7 @@ class Aplicativo:
             self.transicao_job=self.janela.after(1,self.revelar_folha)
         else:
             self.neblina.tingir(BG)
-            self.neblina.animar(1,0.07,self.revelar_folha,self)
+            self.enevoar(1,0.09,self.revelar_folha)
         return folha.body
 
     def trazer_folha(self):
@@ -1098,10 +1124,11 @@ class Aplicativo:
         if folha is not self.folha or not folha.winfo_exists(): return
         def quadro(t):
             if folha.winfo_exists(): folha.deslizar(round(56*(1-MOLA_FIRME(t))))
-        self.neblina.animar(0,0.30,None,self,quadro_extra=quadro)
+        self.enevoar(0,0.30,quadro_extra=quadro)
 
     def abrir_faixa(self,titulo,subtitulo='',nota=''):
         """Ação curta no pé da página, sem cobrir a lista."""
+        self.concluir_troca()
         if self.folha: self.folha.cancelar()
         self.fechar_aviso()
         self.folha=Faixa(self,titulo,subtitulo,nota)
@@ -1128,7 +1155,7 @@ class Aplicativo:
             self.neblina.definir(0);return
         self.neblina.tingir(pagina.cor)
         self.neblina.definir(1)
-        self.neblina.animar(0,0.22,None,self)
+        self.enevoar(0,0.22)
 
     def fechar_folha(self):
         if self.folha: self.folha.fechar()
@@ -1411,8 +1438,7 @@ class Aplicativo:
         self.fechar_folha();self.parcela(self.parcela_id)
 
     def fechar(self):
-        if self.transicao_job:
-            self.janela.after_cancel(self.transicao_job)
+        self.cancelar_transicao()
         self.banco.fechar();self.janela.destroy()
 
 

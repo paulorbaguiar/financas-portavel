@@ -60,6 +60,37 @@ class RelogioTests(unittest.TestCase):
         self.assertIsNone(m.relogio(self.root).job)
         self.assertFalse(self.erros)
 
+    def test_efeito_criado_no_meio_do_quadro_nao_abre_outro_relogio(self):
+        relogio = m.relogio(self.root)
+        agendados = []
+        original = self.root.after
+        def after(ms, func=None, *args):
+            if func == relogio._bater:
+                agendados.append(relogio.batendo)
+            return original(ms, func, *args)
+        self.root.after = after
+        # Como uma lista entrando: cada fim de efeito dispara a mola de um botão.
+        for _ in range(20):
+            mola = m.Mola(self.root, 0, lambda v: None)
+            m.depois(self.root, 0.01, lambda mola=mola: mola.ir(1))
+        self.assertTrue(m.esperar_movimento(self.root))
+        self.assertTrue(agendados)
+        self.assertFalse(any(agendados))
+        self.assertFalse(self.erros)
+
+    def test_travada_nao_faz_o_movimento_saltar(self):
+        valores = []
+        m.tween(self.root, 0.4, valores.append, lambda t: t)
+        self.rodar(0.05)
+        antes = valores[-1]
+        time.sleep(0.3)  # Montar uma tela inteira segura o Tk assim.
+        quantos = len(valores)
+        while len(valores) == quantos:
+            self.root.update()
+        self.assertLessEqual(valores[quantos] - antes, m.SALTO/0.4 + 1e-6)
+        self.assertTrue(m.esperar_movimento(self.root))
+        self.assertEqual(valores[-1], 1.0)
+
     def test_efeito_com_erro_nao_para_os_outros(self):
         valores = []
         def quebra(t):

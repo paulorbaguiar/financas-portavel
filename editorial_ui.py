@@ -1,6 +1,5 @@
 """Resumo editorial e linhas de consulta compartilhados entre as três seções."""
 import fonte
-import time
 from datetime import date
 import tkinter as tk
 import tkinter.font as tkfont
@@ -100,21 +99,10 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
     from modelo import moeda
     formatar = lambda c: moeda(c) if c >= 0 else 'R$ -' + moeda(-c)[3:]
     box.valor_exibido = formatar(origem)
-    inicio = [None]
 
-    def quadro():
-        box.job_valor = None
-        if not box.winfo_exists():
-            return
-        agora = time.perf_counter()
-        if inicio[0] is None:
-            inicio[0] = agora
-        t = min(1, (agora-inicio[0])/duracao)
-        atual = round(origem + (destino-origem)*(1-(1-t)**4))
-        box.valor_exibido = formatar(atual) if t < 1 else valor
+    def quadro(t):
+        box.valor_exibido = formatar(round(origem + (destino-origem)*t)) if t < 1 else valor
         box.itemconfigure('valor', text=sem_cifra(box.valor_exibido))
-        if t < 1:
-            box.job_valor = box.after(16, quadro)
 
     def iniciar(atraso, ordem=0):
         # Começa quando a página aparece; páginas preparadas por baixo esperam.
@@ -123,14 +111,8 @@ def contar_valor(box, rotulo, valor, duracao=0.55):
             if box.winfo_exists():
                 box.itemconfigure('valor', text=sem_cifra(valor))
             return
-        box.job_valor = box.after(40 + round(atraso*1000), quadro)
-
-    def parar(event=None):
-        job = getattr(box, 'job_valor', None)
-        if job:
-            box.after_cancel(job)
+        tween(box, duracao, quadro, quartica, atraso=.04 + atraso)
     palco(box).entrar(box, iniciar)
-    box.bind('<Destroy>', parar, add='+')
 
 
 def detalhes_em_lista(parent, pares):
@@ -238,10 +220,14 @@ def entrada_de_linha(linha, textos, botoes, indice, divisor=None, passo=0.032):
             final = linha.cor_cartao
             fora = str(linha.tela_cartao.cget('bg'))
             pintar(fora)
+            exibida = [fora]
 
             def acender(t):
-                if linha.winfo_exists() and not getattr(linha, 'realcada', False):
-                    pintar(misturar(fora, final, t) if t < 1 else final)
+                cor = misturar(fora, final, t) if t < 1 else final
+                # Pintar a carta toca em cada filho dela: só quando a cor muda de fato.
+                if (t >= 1 or cor != exibida[0]) and not getattr(linha, 'realcada', False):
+                    exibida[0] = cor
+                    pintar(cor)
             tween(linha, 0.40, acender, ENTRADA, atraso=espera, imediato=False)
         surgir_texto(textos, atraso=espera, duracao=0.40, curva=ENTRADA)
         for botao in botoes:
