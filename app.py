@@ -178,6 +178,12 @@ class Neblina:
             janela.attributes('-alpha',0.0)
         except tk.TclError:
             pass
+        if janela._windowingsystem=='aqua':
+            try:
+                # O macOS contorna a janela com um fio e uma sombra, visíveis no topo da névoa.
+                janela.tk.call('::tk::unsupported::MacWindowStyle','style',janela,'plain','noShadow')
+            except tk.TclError:
+                pass
         return janela
 
     def posicionar(self):

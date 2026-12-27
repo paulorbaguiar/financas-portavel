@@ -189,7 +189,7 @@ class Carrossel(tk.Canvas):
         self.fonte_nota = tkfont.Font(self, family=fonte.FAMILIA, size=-12)
         self.cortes = {}
         self.reduzido = getattr(self._root(), 'movimento_reduzido', False)
-        self.bind('<Configure>', lambda e: self.animar())
+        self.bind('<Configure>', self.redimensionar)
         self.bind('<Map>', self.ao_mapear, add='+')
         self.bind('<Destroy>', self.encerrar, add='+')
         self.bind('<Motion>', self.mover)
@@ -247,6 +247,11 @@ class Carrossel(tk.Canvas):
         if self.job is not None:
             relogio(self).remover(self.job)
         self.job = None
+
+    def redimensionar(self, event=None):
+        # A altura depende da largura: acertar já evita que a página se mexa no fim da entrada.
+        self.ajustar_altura()
+        self.animar()
 
     def animar(self):
         if self.job is None and existe(self):
