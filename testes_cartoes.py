@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from app import Aplicativo, tk
 from modelo import Banco
+from movimento import esperar_movimento
 from assinaturas import Assinaturas
 from cartoes import Cartoes, CORES_CARTAO
 from cartoes_ui import Carrossel, AlternadorModo, CampoCartao
@@ -150,6 +151,25 @@ class ModoCartaoTests(unittest.TestCase):
         self.assertIsNone(carrossel.job)
         self.assertEqual(len([l for l in carrossel.linhas if l['saida'] is None]), 2)
         self.assertEqual(self.app.preferencias['modo_compras'], 'cartao')
+        self.assertFalse(self.erros)
+
+    def test_navegar_no_meio_da_troca_de_modo_nao_deixa_conteudo_antigo(self):
+        self.app.home()
+        self.assertTrue(esperar_movimento(self.root))
+        self.clicar(self.alternador(), 200, 24)
+        self.root.update()
+        self.assertIsNotNone(self.app.troca_modo)
+        self.app.inicio(); self.esperar(.8)
+        self.assertEqual(self.app.veu.opacidade, 0)
+        self.app.home(); self.esperar(1.2)
+        self.assertIsInstance(self.app.carrossel_compras, Carrossel)
+        self.assertIsNone(self.app.lista)
+        # Clicar duas vezes seguidas fica com o último pedido.
+        self.clicar(self.alternador(), 40, 24); self.esperar(.04)
+        self.clicar(self.alternador(), 200, 24); self.esperar(1)
+        self.assertIsNotNone(self.app.carrossel_compras)
+        self.assertEqual(self.app.preferencias['modo_compras'], 'cartao')
+        self.assertEqual(self.app.veu.opacidade, 0)
         self.assertFalse(self.erros)
 
     def test_carrossel_troca_cartao_e_abre_compra(self):
