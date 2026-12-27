@@ -195,10 +195,14 @@ class TransicaoComDeslizeTests(unittest.TestCase):
         self.app.home()
         deslocamentos = []
         limite = time.monotonic() + 3
-        while time.monotonic() < limite and (self.app.transicao_job or self.app.preparando):
-            self.root.update()
+        # Anota a cada quadro do relógio: numa máquina ocupada, um update() só atravessa o deslize inteiro.
+        def anotar(agora):
             if self.app.tela_visivel is self.app.pagina:
                 deslocamentos.append(self.app.canvas.coords(self.app.page_id)[0])
+            return bool(self.app.transicao_job or self.app.preparando)
+        m.relogio(self.root).adicionar(anotar)
+        while time.monotonic() < limite and (self.app.transicao_job or self.app.preparando):
+            self.root.update()
             time.sleep(0.004)
         self.assertTrue(any(x > 0 for x in deslocamentos))
         self.assertTrue(m.esperar_movimento(self.root))
